@@ -1,4 +1,5 @@
 import { EmbedBuilder } from 'discord.js';
+import { recordGameResult } from '../helpers/manDataBase.js';
 
 function createDeck() {
     const suits = ['♠', '♥', '♦', '♣'];
@@ -109,7 +110,9 @@ export default {
                     { name: `Your Hand (Score: 21)`, value: formatHand(hands[0]), inline: true },
                     { name: `Bot's Hand (Score: ${botScore})`, value: formatHand(botHand), inline: true }
                 );
-            return message.reply({ embeds: [embed] });
+            await message.reply({ embeds: [embed] });
+            if (!isPush) await recordGameResult(message.author.id, 'win').catch(console.error);
+            return;
         }
 
         let canSplit = canSplitPair(hands[0]);
@@ -154,6 +157,9 @@ export default {
                 }
             }
 
+            // 'win', 'loss' or 'push' for the whole game, saved to the database below
+            let gameOutcome;
+
             if (!hasSplit) {
                 const playerScore = calculateScore(hands[0]);
                 let resultText;
@@ -183,6 +189,9 @@ export default {
                     resultText = "🤝 **Push!** It's a tie.";
                     color = 'Yellow';
                 }
+
+                const { outcome } = determineOutcome(hands[0], botHand);
+                gameOutcome = outcome === 'bust' ? 'loss' : outcome;
 
                 embed.setColor(color)
                     .setDescription(resultText)
@@ -248,6 +257,9 @@ export default {
                     finalColor = 'Red';
                 }
 
+                // a split game counts once, using the same result as the summary above
+                gameOutcome = anyWin ? 'win' : anyPush ? 'push' : 'loss';
+
                 embed.setColor(finalColor)
                     .setTitle('♠️♥️ Blackjack (Split Results) ♣️♦️')
                     .setDescription(summary)
@@ -256,6 +268,8 @@ export default {
 
             await gameMessage.edit({ embeds: [embed] });
             collector.stop('finished');
+            // a failed save shouldn't break the game that was already shown
+            await recordGameResult(message.author.id, gameOutcome).catch(console.error);
         }
 
         function updateSplitPlayingEmbed(statusMessage = '') {
