@@ -161,7 +161,20 @@ export async function dealInitialCards(channel) {
   }
   await dealOne(dealer, true);
 
-  await checkNatural21(channel);
+  const roundEnded = await checkNatural21(channel);
+  if (roundEnded) {
+    dealer.hand = [];
+    dealer.score = 0;
+    return;
+  }
+
+  await playPlayerTurns(channel);
+  await playDealerTurn(channel);
+  await settleAndDisplayResults(channel);
+
+  table.players = [];
+  dealer.hand = [];
+  dealer.score = 0;
 }
 
 /**
@@ -225,6 +238,199 @@ export async function checkNatural21(channel) {
   table.players = table.players.filter((p) => !isNatural21(p));
 
   return table.isEmpty();
+}
+
+/**
+ * Formats a hand of cards for display.
+ * @param {import('../cards/Card.js').Card[]} hand
+ * @returns {string}
+ */
+function formatHand(hand) {
+  return hand.map((c) => c.toString()).join(', ');
+}
+
+/**
+ * Checks whether a two-card hand can be split (same rank or both 10-value cards).
+ * @param {import('../cards/Card.js').Card[]} hand
+ * @returns {boolean}
+ */
+export function canSplitPair(hand) {
+  if (hand.length !== 2) return false;
+  const blackjackValue = (c) => (c.rank >= 10 && c.rank <= 13 ? 10 : c.rank);
+  return blackjackValue(hand[0]) === blackjackValue(hand[1]);
+}
+
+/**
+ * Draws a single card from the shoe and pushes it onto the given hand.
+ * @param {import('../cards/Card.js').Card[]} hand
+ * @returns {import('../cards/Card.js').Card}
+ */
+function drawCardToHand(hand) {
+  const [card] = shoe.draw(1);
+  if (!card) {
+    throw new Error('Shoe is out of cards.');
+  }
+  hand.push(card);
+  return card;
+}
+
+/**
+ * Prompts each remaining player at the table to hit, stand, or split (when applicable)
+ * until they bust, reach 21, or stand. Plays out split hands sequentially.
+ * @param {import('discord.js').TextBasedChannel} channel
+ * @param {number} [timeoutMs=30000]
+ */
+export async function playPlayerTurns(channel, timeoutMs = 30000) {
+  for (const player of table.players) {
+    const hands = [player.hand];
+    const handBets = [player.bet];
+
+    for (let handIndex = 0; handIndex < hands.length; handIndex++) {
+      const currentHand = hands[handIndex];
+      let score = calculateScore(currentHand);
+      player.hand = currentHand;
+      player.score = score;
+
+      while (score < 21) {
+        const splittable = canSplitPair(currentHand);
+        const handLabel = hands.length > 1 ? ` (Hand ${handIndex + 1})` : '';
+        const splitOption = splittable ? ', or `split`' : '';
+
+        await channel.send(
+          `${player.username}${handLabel}: ${formatHand(currentHand)} (Score: ${score}) — type \`hit\`, \`stand\`${splitOption}:`
+        );
+
+        const collected = await channel.awaitMessages({
+          filter: (m) =>
+            !m.author.bot &&
+            (m.author.id === player.username || m.author.username === player.username),
+          max: 1,
+          time: timeoutMs,
+        });
+
+        const reply = collected.first();
+        const action = reply ? reply.content.trim().toLowerCase() : 'stand';
+
+        if (action === 'hit') {
+          const card = drawCardToHand(currentHand);
+          score = calculateScore(currentHand);
+          player.score = score;
+          await channel.send(
+            `${player.username}${handLabel} hits and draws ${card} (Score: ${score}).`
+          );
+
+          if (score > 21) {
+            await channel.send(`${player.username}${handLabel} busted with ${score}!`);
+            break;
+          }
+          if (score === 21) {
+            await channel.send(`${player.username}${handLabel} reached 21!`);
+            break;
+          }
+        } else if (action === 'stand') {
+          await channel.send(`${player.username}${handLabel} stands at ${score}.`);
+          break;
+        } else if (action === 'split' && splittable) {
+          const secondCard = currentHand.pop();
+          const newHand = [secondCard];
+          drawCardToHand(currentHand);
+          drawCardToHand(newHand);
+
+          hands.splice(handIndex + 1, 0, newHand);
+          handBets.splice(handIndex + 1, 0, player.bet);
+
+          score = calculateScore(currentHand);
+          player.score = score;
+
+          await channel.send(
+            `${player.username} split! Hand ${handIndex + 1}: ${formatHand(currentHand)} (Score: ${score}) | Hand ${handIndex + 2}: ${formatHand(newHand)} (Score: ${calculateScore(newHand)}). Playing Hand ${handIndex + 1} first.`
+          );
+        } else {
+          await channel.send(
+            `Invalid action. Please type \`hit\`, \`stand\`${splitOption}.`
+          );
+        }
+      }
+    }
+
+    player.splitHands = hands.map((cards, idx) => ({
+      cards,
+      score: calculateScore(cards),
+      bet: handBets[idx],
+    }));
+  }
+}
+
+/**
+ * Reveals the dealer's second card and draws until the dealer busts or reaches 17+.
+ * @param {import('discord.js').TextBasedChannel} channel
+ */
+export async function playDealerTurn(channel) {
+  dealer.score = calculateScore(dealer.hand);
+  await channel.send(
+    `Dealer reveals second card (${dealer.hand[1]}): ${formatHand(dealer.hand)} (Score: ${dealer.score})`
+  );
+
+  while (dealer.score < 17) {
+    const card = drawCardToHand(dealer.hand);
+    dealer.score = calculateScore(dealer.hand);
+    await channel.send(
+      `Dealer draws ${card}: ${formatHand(dealer.hand)} (Score: ${dealer.score})`
+    );
+  }
+
+  if (dealer.score > 21) {
+    await channel.send(`Dealer busts with ${dealer.score}!`);
+  } else {
+    await channel.send(`Dealer stands at ${dealer.score}.`);
+  }
+}
+
+/**
+ * Settles all remaining player hands against the dealer, awards 2x bet to winners,
+ * and updates a message in the channel with the final results.
+ * @param {import('discord.js').TextBasedChannel} channel
+ */
+export async function settleAndDisplayResults(channel) {
+  const resultsMessage = await channel.send('Calculating final results...');
+  const lines = [
+    `**Final Results**`,
+    `Dealer: ${formatHand(dealer.hand)} (Score: ${dealer.score}${dealer.score > 21 ? ' - Bust' : ''})`,
+  ];
+
+  for (const player of table.players) {
+    const hands = player.splitHands ?? [
+      { cards: player.hand, score: player.score, bet: player.bet },
+    ];
+
+    for (let i = 0; i < hands.length; i++) {
+      const hand = hands[i];
+      const handLabel = hands.length > 1 ? ` (Hand ${i + 1})` : '';
+
+      if (hand.score > 21) {
+        lines.push(
+          `${player.username}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Bust, loses.`
+        );
+      } else if (dealer.score > 21 || hand.score > dealer.score) {
+        const payout = hand.bet * 2;
+        player.tokens += payout;
+        await awardTokensToDB(player.username, payout);
+        lines.push(
+          `${player.username}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Wins ${payout} tokens!`
+        );
+      } else if (hand.score === dealer.score) {
+        lines.push(
+          `${player.username}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Push.`
+        );
+      } else {
+        lines.push(
+          `${player.username}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Loses.`
+        );
+      }
+    }
+  }
+
+  await resultsMessage.edit(lines.join('\n'));
 }
 
 /**
