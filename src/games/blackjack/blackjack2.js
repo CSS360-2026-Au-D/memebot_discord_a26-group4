@@ -21,6 +21,7 @@ export class Table {
 }
 
 export const table = new Table();
+let roundInProgress = false;
 
 /**
  * Handles a Discord message for joining the blackjack table.
@@ -32,6 +33,11 @@ export const table = new Table();
 export async function handleJoin(message) {
   if (message.author.bot) return false;
   if (message.content.trim().toLowerCase() !== 'join') return false;
+
+  if (roundInProgress) {
+    await message.reply('A round is already in progress. Please wait until it finishes to join.');
+    return false;
+  }
 
   const alreadyJoined = table.players.some(
     (p) => p.username === message.author.id || p.username === message.author.username
@@ -60,8 +66,16 @@ export async function handleJoin(message) {
 
 export const dealer = new Player('dealer');
 
-export const shoe = new Deck(3);
+export let shoe = new Deck(3);
 shoe.shuffle();
+
+/**
+ * Replaces and shuffles the three-deck shoe.
+ */
+export function reshuffleShoe() {
+  shoe = new Deck(3);
+  shoe.shuffle();
+}
 
 /**
  * Calculates the blackjack score for a hand of Cards (aces count as 11 or 1).
@@ -131,50 +145,69 @@ export async function promptBets(channel, timeoutMs = 30000) {
  * @param {import('discord.js').TextBasedChannel} channel
  */
 export async function dealInitialCards(channel) {
+  if (roundInProgress) {
+    await channel.send('A round is already in progress.');
+    return;
+  }
+
   if (table.isEmpty()) {
     await channel.send('No players at the table to deal to.');
     return;
   }
 
-  await promptBets(channel);
+  roundInProgress = true;
+  try {
+    await promptBets(channel);
 
-  const dealOne = async (target, hideCard = false) => {
-    const [card] = shoe.draw(1);
-    if (!card) {
-      throw new Error('Shoe is out of cards.');
+    const dealOne = async (target, hideCard = false) => {
+      const card = drawCardToHand(target.hand);
+      target.score = calculateScore(target.hand);
+      const label = hideCard ? '❓ (hidden)' : card.toString();
+      await channel.send(`${target.username} was dealt ${label}`);
+    };
+
+    // Pass 1: each player one by one, then dealer (all revealed)
+    for (const player of table.players) {
+      await dealOne(player, false);
     }
-    target.hand.push(card);
-    target.score = calculateScore(target.hand);
-    const label = hideCard ? '❓ (hidden)' : card.toString();
-    await channel.send(`${target.username} was dealt ${label}`);
-  };
+    await dealOne(dealer, false);
 
-  // Pass 1: each player one by one, then dealer (all revealed)
-  for (const player of table.players) {
-    await dealOne(player, false);
+    // Pass 2: each player one by one (revealed), then dealer (hidden)
+    for (const player of table.players) {
+      await dealOne(player, false);
+    }
+    await dealOne(dealer, true);
+
+    const roundEnded = await checkNatural21(channel);
+    if (roundEnded) {
+      await endGame(channel);
+      return;
+    }
+
+    await playPlayerTurns(channel);
+    await playDealerTurn(channel);
+    await settleAndDisplayResults(channel);
+    await endGame(channel);
+  } finally {
+    roundInProgress = false;
   }
-  await dealOne(dealer, false);
+}
 
-  // Pass 2: each player one by one (revealed), then dealer (hidden)
-  for (const player of table.players) {
-    await dealOne(player, false);
-  }
-  await dealOne(dealer, true);
-
-  const roundEnded = await checkNatural21(channel);
-  if (roundEnded) {
-    dealer.hand = [];
-    dealer.score = 0;
-    return;
-  }
-
-  await playPlayerTurns(channel);
-  await playDealerTurn(channel);
-  await settleAndDisplayResults(channel);
-
+/**
+ * Ends the blackjack game after a round completes and resets the table and dealer.
+ * Reshuffles the shoe if fewer than 25% of cards remain.
+ * @param {import('discord.js').TextBasedChannel} channel
+ */
+export async function endGame(channel) {
   table.players = [];
   dealer.hand = [];
   dealer.score = 0;
+  roundInProgress = false;
+  if (shoe.size < shoe.capacity * 0.25) {
+    reshuffleShoe();
+    await channel.send('Shoe reshuffled.');
+  }
+  await channel.send('Game over! Type `join` to start a new game.');
 }
 
 /**
@@ -261,15 +294,15 @@ export function canSplitPair(hand) {
 }
 
 /**
- * Draws a single card from the shoe and pushes it onto the given hand.
+ * Draws a single card from the shoe (reshuffling if empty) and pushes it onto the given hand.
  * @param {import('../cards/Card.js').Card[]} hand
  * @returns {import('../cards/Card.js').Card}
  */
 function drawCardToHand(hand) {
-  const [card] = shoe.draw(1);
-  if (!card) {
-    throw new Error('Shoe is out of cards.');
+  if (shoe.size === 0) {
+    reshuffleShoe();
   }
+  const [card] = shoe.draw(1);
   hand.push(card);
   return card;
 }
