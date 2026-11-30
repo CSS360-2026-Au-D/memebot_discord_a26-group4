@@ -1,4 +1,5 @@
 import { playPoker } from './poker.js';
+import { loadDB } from '../../helpers/manDataBase.js';
 
 // =====================================================================================
 // POKER <-> DISCORD GLUE
@@ -10,6 +11,13 @@ import { playPoker } from './poker.js';
 
 const SMALL_BLIND = 5;
 const BIG_BLIND = 10;
+
+// Public line posted at the start of each turn so the table can see who is acting
+// and how many coins they have left in front of them (their stack for this hand).
+export function formatTurn(player, view) {
+    const coins = `${view.chips} coin${view.chips === 1 ? '' : 's'}`;
+    return `🎲 **${player.name}'s turn** · 🪙 ${coins}`;
+}
 
 /**
  * WHO CALLS THIS: the lobby (Badger Den) code, once it has gathered 2-6 players.
@@ -25,7 +33,7 @@ const BIG_BLIND = 10;
  */
 export async function startPokerGame(channel, users, dealer = 0) {
     // -------------------------------------------------------------------------------
-    // 1. FORMAT PLAYERS   (TODO)
+    // 1. FORMAT PLAYERS
     //
     // playPoker needs:  [{ id, name, chips }, ...]
     //   id    -> user.id (the Discord id string; this is also what delta() receives)
@@ -36,11 +44,22 @@ export async function startPokerGame(channel, users, dealer = 0) {
     // Players with 0 coins can't play (playPoker throws). New users start with 0 coins,
     // so the lobby should stop broke players from joining.
     // -------------------------------------------------------------------------------
+    // Each player brings all of their coins to the table.
+    // Users who aren't in the database yet have 0 coins.
+    const database = await loadDB();
     const players = users.map(user => ({
         id: user.id,
         name: user.username,
-        chips: 0, // TODO: look up from the db
+        chips: database.users.find(u => u.user_id === user.id)?.coins ?? 0,
     }));
+
+    // Stop here with a clear message instead of letting playPoker throw a generic error
+    const broke = players.filter(p => !(p.chips > 0));
+    if (broke.length > 0) {
+        const names = broke.map(p => p.name).join(', ');
+        await channel.send(`Poker hand cancelled: ${names} need${broke.length === 1 ? 's' : ''} coins to play.`).catch(console.error);
+        throw new Error(`players without coins: ${names}`);
+    }
 
     // -------------------------------------------------------------------------------
     // 2. ANNOUNCE   (TODO)
@@ -96,6 +115,8 @@ export async function startPokerGame(channel, users, dealer = 0) {
     // with no coins moved.
     // -------------------------------------------------------------------------------
     async function getAction(player, view) {
+        // only on a fresh turn, not when the game re-asks after an illegal answer
+        if (!view.error) announce(formatTurn(player, view));
         await flush();
         // TODO: replace with buttons. Until then everyone checks/calls.
         console.log(`[poker] ${player.name} to act`, view.toCall);
