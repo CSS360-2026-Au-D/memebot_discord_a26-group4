@@ -63,6 +63,34 @@ export const shoe = new Deck(3);
 shoe.shuffle();
 
 /**
+ * Calculates the blackjack score for a hand of Cards (aces count as 11 or 1).
+ * @param {import('../cards/Card.js').Card[]} hand
+ * @returns {number}
+ */
+export function calculateScore(hand) {
+  let score = 0;
+  let aces = 0;
+
+  for (const card of hand) {
+    if (card.rank === 14) {
+      aces += 1;
+      score += 11;
+    } else if (card.rank >= 11) {
+      score += 10;
+    } else {
+      score += card.rank;
+    }
+  }
+
+  while (score > 21 && aces > 0) {
+    score -= 10;
+    aces -= 1;
+  }
+
+  return score;
+}
+
+/**
  * Deals two passes of one card per player followed by the dealer.
  * Reveals every card except the dealer's second card.
  * @param {import('discord.js').TextBasedChannel} channel
@@ -79,6 +107,7 @@ export async function dealInitialCards(channel) {
       throw new Error('Shoe is out of cards.');
     }
     target.hand.push(card);
+    target.score = calculateScore(target.hand);
     const label = hideCard ? '❓ (hidden)' : card.toString();
     await channel.send(`${target.username} was dealt ${label}`);
   };
