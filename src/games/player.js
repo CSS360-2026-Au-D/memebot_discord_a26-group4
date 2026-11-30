@@ -18,6 +18,9 @@ export class Player {
   /** @type {number} */
   score = 0;
 
+  /** @type {number} */
+  bet = 0;
+
   /** @type {string} */
   username;
 
@@ -30,6 +33,7 @@ export class Player {
     this.hand = [];
     this.inGame = false;
     this.score = 0;
+    this.bet = 0;
     this.tokens = this.#loadTokensFromDB(username);
   }
 
