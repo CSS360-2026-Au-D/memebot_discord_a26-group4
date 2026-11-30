@@ -27,6 +27,7 @@ let roundInProgress = false;
 let gameMessage = null;
 let eventLog = [];
 let dealerHidden = true;
+let currentTurnPlayer = null;
 let lastEmbedTitle = '♠️♥️ Blackjack ♣️♦️';
 let lastEmbedColor = 'Blurple';
 
@@ -84,6 +85,19 @@ function buildTableFields() {
 }
 
 /**
+ * Builds the turn order section showing all players with a green dot underneath the active player.
+ * @returns {string | null}
+ */
+function buildTurnSection() {
+  if (!currentTurnPlayer || table.players.length === 0) return null;
+  const lines = table.players.map((p) => {
+    const name = formatPlayerName(p);
+    return p === currentTurnPlayer ? `${name}\n\u2003🟢` : name;
+  });
+  return `**Current Turn**\n${lines.join('\n')}`;
+}
+
+/**
  * Sends or edits the active blackjack2 game embed with the latest event and table state.
  * @param {import('discord.js').TextBasedChannel} channel
  * @param {object} [options]
@@ -117,6 +131,10 @@ async function updateGameEmbed(
   const parts = [];
   if (eventLog.length > 0) {
     parts.push(`**Events**\n${eventLog.join('\n')}`);
+  }
+  const turnSection = buildTurnSection();
+  if (turnSection) {
+    parts.push(turnSection);
   }
   if (prompt) {
     parts.push(`**${prompt}**`);
@@ -242,6 +260,7 @@ export function calculateScore(hand) {
  */
 export async function promptBets(channel, timeoutMs = 30000) {
   for (const player of table.players) {
+    currentTurnPlayer = player;
     const name = formatPlayerName(player);
     await updateGameEmbed(channel, {
       title: '♠️♥️ Blackjack — Betting ♣️♦️',
@@ -272,6 +291,7 @@ export async function promptBets(channel, timeoutMs = 30000) {
       });
     }
   }
+  currentTurnPlayer = null;
 }
 
 /**
@@ -305,6 +325,7 @@ export async function dealInitialCards(channel) {
   roundInProgress = true;
   gameMessage = null;
   dealerHidden = true;
+  currentTurnPlayer = null;
 
   try {
     await updateGameEmbed(channel, {
@@ -360,6 +381,7 @@ export async function dealInitialCards(channel) {
  * @param {import('discord.js').TextBasedChannel} channel
  */
 export async function endGame(channel) {
+  currentTurnPlayer = null;
   let reshuffledEvent;
   if (shoe.size < shoe.capacity * 0.25) {
     reshuffleShoe();
@@ -501,6 +523,7 @@ function drawCardToHand(hand) {
  */
 export async function playPlayerTurns(channel, timeoutMs = 30000) {
   for (const player of table.players) {
+    currentTurnPlayer = player;
     const name = formatPlayerName(player);
     const hands = [player.hand];
     const handBets = [player.bet];
@@ -595,6 +618,7 @@ export async function playPlayerTurns(channel, timeoutMs = 30000) {
 
     syncSplitHands();
   }
+  currentTurnPlayer = null;
 }
 
 /**
