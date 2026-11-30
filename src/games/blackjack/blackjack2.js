@@ -56,7 +56,7 @@ function buildTableFields() {
       : `${dealer.score}${dealer.score > 21 ? ' - Bust' : ''}`;
     fields.push({
       name: `Dealer (Score: ${scoreText})`,
-      value: cardsText,
+      value: `${cardsText}\n\u200B`,
       inline: true,
     });
   }
@@ -73,7 +73,7 @@ function buildTableFields() {
       const betPart = hand.bet > 0 ? `Bet: ${hand.bet}` : 'Bet: pending';
       fields.push({
         name: `${player.username}${handLabel}`,
-        value: `${cardsText}\n${scorePart} | ${betPart}`,
+        value: `${cardsText}\n\n${scorePart} | ${betPart}\n\u200B`,
         inline: true,
       });
     });
@@ -111,18 +111,23 @@ async function updateGameEmbed(
 
   const parts = [];
   if (eventLog.length > 0) {
-    parts.push(eventLog.join('\n'));
+    parts.push(eventLog.join('\n\n'));
   }
   if (prompt) {
     parts.push(`**${prompt}**`);
   }
 
+  const fields = buildTableFields();
+  let description = parts.join('\n\n\u200B\n') || 'Waiting for game events...';
+  if (fields.length > 0) {
+    description += '\n\u200B';
+  }
+
   const embed = new EmbedBuilder()
     .setTitle(lastEmbedTitle)
     .setColor(lastEmbedColor)
-    .setDescription(parts.join('\n\n') || 'Waiting for game events...');
+    .setDescription(description);
 
-  const fields = buildTableFields();
   if (fields.length > 0) {
     embed.addFields(fields);
   }
