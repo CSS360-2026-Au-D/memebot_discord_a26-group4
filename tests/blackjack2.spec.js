@@ -5,8 +5,10 @@ import {
   dealer,
   dealInitialCards,
   endGame,
+  playPlayerTurns,
 } from '../src/games/blackjack/blackjack2.js';
 import { Player } from '../src/games/player.js';
+import { Card } from '../src/games/cards/Card.js';
 
 function createMockChannel(responses = []) {
   const sentMessages = [];
@@ -93,6 +95,45 @@ describe('blackjack2 embed events', () => {
     const finalEmbed = gameMsg.payload.embeds[0].data;
     expect(finalEmbed.footer?.text).to.include('Game over!');
     expect(finalEmbed.fields.length).to.be.greaterThan(0);
+    expect(finalEmbed.description).to.include('**Events**\n');
+    expect(finalEmbed.description).to.include('**Scores**');
+
+    const eventsSection = finalEmbed.description.split('**Scores**')[0].trim();
+    const actionLines = eventsSection
+      .replace('**Events**\n', '')
+      .split('\n');
+    expect(actionLines.length).to.be.greaterThan(1);
+    for (const line of actionLines) {
+      expect(line.startsWith('- ')).to.equal(true);
+    }
+  });
+
+  it('sets the additional bet for split hands to match the original bet', async () => {
+    const player = new Player('player-1');
+    player.bet = 25;
+    player.hand = [new Card(8, 'hearts'), new Card(8, 'spades')];
+    player.score = 16;
+    table.players.push(player);
+
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: 'split' },
+      { authorId: 'player-1', content: 'stand' },
+      { authorId: 'player-1', content: 'stand' },
+    ]);
+
+    await playPlayerTurns(channel);
+
+    expect(player.splitHands).to.have.lengthOf(2);
+    expect(player.splitHands[0].bet).to.equal(25);
+    expect(player.splitHands[1].bet).to.equal(25);
+
+    const lastEmbed = channel.sentMessages[0].payload.embeds[0].data;
+    const handFields = lastEmbed.fields.filter((f) => f.name.includes('player-1'));
+    expect(handFields).to.have.lengthOf(2);
+    expect(handFields[0].value).to.include('Bet: 25');
+    expect(handFields[1].value).to.include('Bet: 25');
+
+    await endGame(channel);
   });
 
   it('clears table and dealer after endGame', async () => {

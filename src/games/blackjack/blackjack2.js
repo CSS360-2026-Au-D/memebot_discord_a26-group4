@@ -104,7 +104,11 @@ async function updateGameEmbed(
   if (title) lastEmbedTitle = title;
   if (color) lastEmbedColor = color;
   if (event) {
-    eventLog.push(event);
+    const formattedLines = event
+      .split('\n')
+      .filter((line) => line.trim().length > 0)
+      .map((line) => (line.startsWith('- ') ? line : `- ${line}`));
+    eventLog.push(...formattedLines);
     if (eventLog.length > MAX_EVENT_LOG) {
       eventLog = eventLog.slice(-MAX_EVENT_LOG);
     }
@@ -112,16 +116,16 @@ async function updateGameEmbed(
 
   const parts = [];
   if (eventLog.length > 0) {
-    parts.push(eventLog.join('\n\n'));
+    parts.push(`**Events**\n${eventLog.join('\n')}`);
   }
   if (prompt) {
     parts.push(`**${prompt}**`);
   }
 
   const fields = buildTableFields();
-  let description = parts.join('\n\n\u200B\n') || 'Waiting for game events...';
+  let description = parts.join('\n\n') || '**Events**\nWaiting for game events...';
   if (fields.length > 0) {
-    description += '\n\u200B';
+    description += '\n\n**Scores**';
   }
 
   const embed = new EmbedBuilder()
@@ -570,15 +574,16 @@ export async function playPlayerTurns(channel, timeoutMs = 30000) {
           drawCardToHand(currentHand);
           drawCardToHand(newHand);
 
+          const additionalBet = handBets[handIndex] ?? player.bet;
           hands.splice(handIndex + 1, 0, newHand);
-          handBets.splice(handIndex + 1, 0, player.bet);
+          handBets.splice(handIndex + 1, 0, additionalBet);
 
           score = calculateScore(currentHand);
           player.score = score;
           syncSplitHands();
 
           await updateGameEmbed(channel, {
-            event: `${name} split! Hand ${handIndex + 1}: ${formatHand(currentHand)} (Score: ${score}) | Hand ${handIndex + 2}: ${formatHand(newHand)} (Score: ${calculateScore(newHand)}). Playing Hand ${handIndex + 1} first.`,
+            event: `${name} split (additional bet: ${additionalBet} credits)! Hand ${handIndex + 1}: ${formatHand(currentHand)} (Score: ${score}) | Hand ${handIndex + 2}: ${formatHand(newHand)} (Score: ${calculateScore(newHand)}). Playing Hand ${handIndex + 1} first.`,
           });
         } else {
           await updateGameEmbed(channel, {
