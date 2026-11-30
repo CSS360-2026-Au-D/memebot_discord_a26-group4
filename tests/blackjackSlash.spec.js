@@ -1,4 +1,3 @@
-/* global describe, beforeEach, afterEach, it */
 import { expect } from 'chai';
 import blackjackSlash from '../src/events/blackjackSlash.js';
 import { table } from '../src/games/blackjack/blackjack2.js';
