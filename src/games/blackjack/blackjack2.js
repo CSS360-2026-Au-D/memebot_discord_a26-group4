@@ -91,7 +91,41 @@ export function calculateScore(hand) {
 }
 
 /**
- * Deals two passes of one card per player followed by the dealer.
+ * Prompts each player at the table to place a bet before cards are dealt.
+ * @param {import('discord.js').TextBasedChannel} channel
+ * @param {number} [timeoutMs=30000]
+ */
+export async function promptBets(channel, timeoutMs = 30000) {
+  for (const player of table.players) {
+    await channel.send(
+      `${player.username}, place your bet (minimum ${MIN_BET}, you have ${player.tokens} credits):`
+    );
+
+    const collected = await channel.awaitMessages({
+      filter: (m) =>
+        !m.author.bot &&
+        (m.author.id === player.username || m.author.username === player.username),
+      max: 1,
+      time: timeoutMs,
+    });
+
+    const reply = collected.first();
+    const amount = reply ? Number.parseInt(reply.content.trim(), 10) : NaN;
+
+    if (!Number.isInteger(amount) || amount < MIN_BET) {
+      player.bet = MIN_BET;
+      await channel.send(
+        `Invalid or no bet received. Defaulting ${player.username}'s bet to ${MIN_BET}.`
+      );
+    } else {
+      player.bet = amount;
+      await channel.send(`${player.username} placed a bet of ${player.bet} credits.`);
+    }
+  }
+}
+
+/**
+ * Prompts players for bets, then deals two passes of one card per player followed by the dealer.
  * Reveals every card except the dealer's second card.
  * @param {import('discord.js').TextBasedChannel} channel
  */
@@ -100,6 +134,8 @@ export async function dealInitialCards(channel) {
     await channel.send('No players at the table to deal to.');
     return;
   }
+
+  await promptBets(channel);
 
   const dealOne = async (target, hideCard = false) => {
     const [card] = shoe.draw(1);
