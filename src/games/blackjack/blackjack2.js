@@ -31,12 +31,13 @@ let lastEmbedTitle = '♠️♥️ Blackjack ♣️♦️';
 let lastEmbedColor = 'Blurple';
 
 /**
- * Formats a player's display name (mentions numeric Discord user IDs).
- * @param {string} username
+ * Formats a player's display name, falling back to username/mention if displayName is unset.
+ * @param {import('../player.js').Player} player
  * @returns {string}
  */
-function formatPlayerName(username) {
-  return /^\d+$/.test(username) ? `<@${username}>` : username;
+function formatPlayerName(player) {
+  if (player.displayName) return player.displayName;
+  return /^\d+$/.test(player.username) ? `<@${player.username}>` : player.username;
 }
 
 /**
@@ -72,7 +73,7 @@ function buildTableFields() {
       const scorePart = hand.cards.length > 0 ? `Score: ${hand.score}` : `Credits: ${player.tokens}`;
       const betPart = hand.bet > 0 ? `Bet: ${hand.bet}` : 'Bet: pending';
       fields.push({
-        name: `${player.username}${handLabel}`,
+        name: `${formatPlayerName(player)}${handLabel}`,
         value: `${cardsText}\n\n${scorePart} | ${betPart}\n\u200B`,
         inline: true,
       });
@@ -171,6 +172,8 @@ export async function handleJoin(message) {
   }
 
   const player = new Player(message.author.id);
+  player.displayName =
+    message.member?.displayName ?? message.author.displayName ?? message.author.username;
   const hasEnoughCredits = player.tokens >= MIN_BET;
 
   // TODO: Wire up hard check and reject players below MIN_BET later.
@@ -235,7 +238,7 @@ export function calculateScore(hand) {
  */
 export async function promptBets(channel, timeoutMs = 30000) {
   for (const player of table.players) {
-    const name = formatPlayerName(player.username);
+    const name = formatPlayerName(player);
     await updateGameEmbed(channel, {
       title: '♠️♥️ Blackjack — Betting ♣️♦️',
       color: 'Blurple',
@@ -313,7 +316,7 @@ export async function dealInitialCards(channel) {
       const card = drawCardToHand(target.hand);
       target.score = calculateScore(target.hand);
       const label = hideCard ? '❓ (hidden)' : card.toString();
-      const targetName = target === dealer ? 'Dealer' : formatPlayerName(target.username);
+      const targetName = target === dealer ? 'Dealer' : formatPlayerName(target);
       await updateGameEmbed(channel, {
         title: '♠️♥️ Blackjack — Dealing ♣️♦️',
         event: `${targetName} was dealt ${label}`,
@@ -411,7 +414,7 @@ export async function checkNatural21(channel) {
       outcomes.push('Dealer wins! All players lose.');
     } else {
       for (const player of table.players) {
-        const name = formatPlayerName(player.username);
+        const name = formatPlayerName(player);
         if (isNatural21(player)) {
           outcomes.push(`${name} also has natural 21 — push!`);
         } else {
@@ -438,7 +441,7 @@ export async function checkNatural21(channel) {
       winner.tokens += payout;
       await awardTokensToDB(winner.username, payout);
       winEvents.push(
-        `${formatPlayerName(winner.username)} has natural 21 and wins ${payout} tokens! Removed from the table.`
+        `${formatPlayerName(winner)} has natural 21 and wins ${payout} tokens! Removed from the table.`
       );
     }
     table.players = table.players.filter((p) => !isNatural21(p));
@@ -494,7 +497,7 @@ function drawCardToHand(hand) {
  */
 export async function playPlayerTurns(channel, timeoutMs = 30000) {
   for (const player of table.players) {
-    const name = formatPlayerName(player.username);
+    const name = formatPlayerName(player);
     const hands = [player.hand];
     const handBets = [player.bet];
 
@@ -633,7 +636,7 @@ export async function settleAndDisplayResults(channel) {
   let losses = 0;
 
   for (const player of table.players) {
-    const name = formatPlayerName(player.username);
+    const name = formatPlayerName(player);
     const hands = player.splitHands ?? [
       { cards: player.hand, score: player.score, bet: player.bet },
     ];
