@@ -1,5 +1,6 @@
 import { Deck } from '../cards/Deck.js';
 import { Player } from '../player.js';
+import { loadDB, updateDB, createUser } from '../../helpers/manDataBase.js';
 
 const MIN_BET = 10;
 
@@ -159,6 +160,71 @@ export async function dealInitialCards(channel) {
     await dealOne(player, false);
   }
   await dealOne(dealer, true);
+
+  await checkNatural21(channel);
+}
+
+/**
+ * Adds won tokens to the player's coins in dataBase.json.
+ * @param {string} userId
+ * @param {number} amount
+ */
+async function awardTokensToDB(userId, amount) {
+  const database = await loadDB();
+  let user = database.users.find((u) => u.user_id === userId || u.username === userId);
+  if (!user) {
+    user = createUser(userId);
+    database.users.push(user);
+  }
+  user.coins = (user.coins ?? 0) + amount;
+  await updateDB(database);
+}
+
+/**
+ * Checks for natural 21 after the initial two-card deal.
+ * - Dealer has 21 and no players do: dealer wins and each player loses.
+ * - Dealer has 21 and a player does: push for that player, other players lose.
+ * - Dealer does not have 21: any player with 21 wins and is removed from the table.
+ * @param {import('discord.js').TextBasedChannel} channel
+ * @returns {Promise<boolean>} True if the round ended immediately (dealer had 21 or no players remain).
+ */
+export async function checkNatural21(channel) {
+  const isNatural21 = (p) => p.hand.length === 2 && p.score === 21;
+  const dealerHas21 = isNatural21(dealer);
+
+  if (dealerHas21) {
+    const dealerCards = dealer.hand.map((c) => c.toString()).join(', ');
+    await channel.send(`Dealer reveals natural 21 (${dealerCards})!`);
+
+    const anyPlayerHas21 = table.players.some(isNatural21);
+    if (!anyPlayerHas21) {
+      await channel.send('Dealer wins! All players lose.');
+    } else {
+      for (const player of table.players) {
+        if (isNatural21(player)) {
+          await channel.send(`${player.username} also has natural 21 — push!`);
+        } else {
+          await channel.send(`${player.username} loses.`);
+        }
+      }
+    }
+
+    table.players = [];
+    return true;
+  }
+
+  const winners = table.players.filter(isNatural21);
+  for (const winner of winners) {
+    const payout = winner.bet * 2.5;
+    winner.tokens += payout;
+    await awardTokensToDB(winner.username, payout);
+    await channel.send(
+      `${winner.username} has natural 21 and wins ${payout} tokens! Removed from the table.`
+    );
+  }
+  table.players = table.players.filter((p) => !isNatural21(p));
+
+  return table.isEmpty();
 }
 
 /**
