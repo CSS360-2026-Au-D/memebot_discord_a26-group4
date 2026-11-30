@@ -147,4 +147,47 @@ describe('blackjack2 embed events', () => {
     expect(channel.sentMessages).to.have.lengthOf(1);
     expect(channel.sentMessages[0].payload).to.have.property('embeds').with.lengthOf(1);
   });
+
+  it('displays the current turn section with a green dot underneath the active player', async () => {
+    const player1 = new Player('player-1');
+    player1.displayName = 'Alice';
+    player1.bet = 20;
+    player1.hand = [new Card(10, 'hearts'), new Card(7, 'spades')];
+    player1.score = 17;
+
+    const player2 = new Player('player-2');
+    player2.displayName = 'Bob';
+    player2.bet = 20;
+    player2.hand = [new Card(9, 'clubs'), new Card(8, 'diamonds')];
+    player2.score = 17;
+
+    table.players.push(player1, player2);
+
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: 'stand' },
+      { authorId: 'player-2', content: 'stand' },
+    ]);
+
+    await playPlayerTurns(channel);
+
+    const gameMsg = channel.sentMessages[0];
+    const allEmbeds = [
+      gameMsg.payload.embeds[0].data,
+      ...gameMsg.edits.map((e) => e.embeds[0].data),
+    ];
+
+    const aliceTurnEmbed = allEmbeds.find((e) =>
+      e.description.includes('**Current Turn**\nAlice\n\u2003🟢\nBob')
+    );
+    const bobTurnEmbed = allEmbeds.find((e) =>
+      e.description.includes('**Current Turn**\nAlice\nBob\n\u2003🟢')
+    );
+
+    expect(aliceTurnEmbed).to.not.equal(undefined);
+    expect(bobTurnEmbed).to.not.equal(undefined);
+
+    await endGame(channel);
+    const finalEmbed = gameMsg.payload.embeds[0].data;
+    expect(finalEmbed.description).to.not.include('**Current Turn**');
+  });
 });
