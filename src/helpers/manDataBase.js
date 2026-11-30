@@ -36,7 +36,29 @@ export function createUser(memberId) {
         user_id: memberId,
         dailyCheckin: false,
         coins: 0,
+        wins: 0,
+        losses: 0,
     };
+}
+
+// Records the result of one finished game for a user.
+// outcome is 'win' or 'loss'; anything else (e.g. 'push') leaves the record unchanged.
+// Users missing from the database are added, and older records without
+// wins/losses fields start counting from 0.
+export async function recordGameResult(memberId, outcome) {
+    if (outcome !== 'win' && outcome !== 'loss') return;
+
+    const database = await loadDB();
+    let user = database.users.find(u => u.user_id === memberId);
+    if (!user) {
+        user = createUser(memberId);
+        database.users.push(user);
+    }
+
+    const field = outcome === 'win' ? 'wins' : 'losses';
+    user[field] = (user[field] ?? 0) + 1;
+
+    await updateDB(database);
 }
 
 // Orchestrator function to handle adding a user safely

@@ -42,7 +42,7 @@ const getUsersReport = async (authorId) => {
   // only list the first 20 so the reply stays under discord's 2000 char limit
   const userList = users
     .slice(0, 20)
-    .map((u) => `• ${userMention(u.user_id)} - coins: ${u.coins}, Has checked in: ${u.dailyCheckin}`)
+    .map((u) => `• ${userMention(u.user_id)} - coins: ${u.coins}, W/L: ${u.wins ?? 0}/${u.losses ?? 0}, Has checked in: ${u.dailyCheckin}`)
     .join("\n");
 
   return {

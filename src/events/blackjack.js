@@ -1,4 +1,5 @@
 import { EmbedBuilder } from 'discord.js';
+import { recordGameResult } from '../helpers/manDataBase.js';
 
 function createDeck() {
     const suits = ['♠', '♥', '♦', '♣'];
@@ -109,7 +110,9 @@ export default {
                     { name: `Your Hand (Score: 21)`, value: formatHand(hands[0]), inline: true },
                     { name: `Bot's Hand (Score: ${botScore})`, value: formatHand(botHand), inline: true }
                 );
-            return message.reply({ embeds: [embed] });
+            await message.reply({ embeds: [embed] });
+            if (!isPush) await recordGameResult(message.author.id, 'win').catch(console.error);
+            return;
         }
 
         let canSplit = canSplitPair(hands[0]);
@@ -154,10 +157,13 @@ export default {
                 }
             }
 
+            // 'win', 'loss' or 'push' for the whole game, saved to the database below
+            let gameOutcome;
+
             if (!hasSplit) {
                 const playerScore = calculateScore(hands[0]);
-                let resultText = '';
-                let color = 'Red';
+                let resultText;
+                let color;
 
                 if (playerScore > 21) {
                     resultText = '💥 **BUST!** You went over 21. The bot wins.';
@@ -184,6 +190,9 @@ export default {
                     color = 'Yellow';
                 }
 
+                const { outcome } = determineOutcome(hands[0], botHand);
+                gameOutcome = outcome === 'bust' ? 'loss' : outcome;
+
                 embed.setColor(color)
                     .setDescription(resultText)
                     .setFields(
@@ -197,7 +206,7 @@ export default {
 
                 for (let i = 0; i < hands.length; i++) {
                     const hScore = calculateScore(hands[i]);
-                    let res = '';
+                    let res;
 
                     if (hScore > 21) {
                         res = '💥 **BUST!** (Lost)';
@@ -235,8 +244,8 @@ export default {
                     inline: true
                 });
 
-                let summary = '';
-                let finalColor = 'Red';
+                let summary;
+                let finalColor;
                 if (anyWin) {
                     summary = '🎉 **Game Over!** You won on your split hand(s)!';
                     finalColor = 'Green';
@@ -248,6 +257,9 @@ export default {
                     finalColor = 'Red';
                 }
 
+                // a split game counts once, using the same result as the summary above
+                gameOutcome = anyWin ? 'win' : anyPush ? 'push' : 'loss';
+
                 embed.setColor(finalColor)
                     .setTitle('♠️♥️ Blackjack (Split Results) ♣️♦️')
                     .setDescription(summary)
@@ -256,13 +268,15 @@ export default {
 
             await gameMessage.edit({ embeds: [embed] });
             collector.stop('finished');
+            // a failed save shouldn't break the game that was already shown
+            await recordGameResult(message.author.id, gameOutcome).catch(console.error);
         }
 
         function updateSplitPlayingEmbed(statusMessage = '') {
             const fields = [];
             for (let i = 0; i < hands.length; i++) {
                 const score = calculateScore(hands[i]);
-                let label = '';
+                let label;
                 if (i === currentHandIdx) {
                     label = ' 👉 **[Playing]**';
                 } else if (i < currentHandIdx) {
