@@ -1,8 +1,10 @@
+import { EmbedBuilder } from 'discord.js';
 import { Deck } from '../cards/Deck.js';
 import { Player } from '../player.js';
 import { loadDB, updateDB, createUser } from '../../helpers/manDataBase.js';
 
 const MIN_BET = 10;
+const MAX_EVENT_LOG = 10;
 
 /**
  * Represents a blackjack table.
@@ -22,6 +24,122 @@ export class Table {
 
 export const table = new Table();
 let roundInProgress = false;
+let gameMessage = null;
+let eventLog = [];
+let dealerHidden = true;
+let lastEmbedTitle = '♠️♥️ Blackjack ♣️♦️';
+let lastEmbedColor = 'Blurple';
+
+/**
+ * Formats a player's display name (mentions numeric Discord user IDs).
+ * @param {string} username
+ * @returns {string}
+ */
+function formatPlayerName(username) {
+  return /^\d+$/.test(username) ? `<@${username}>` : username;
+}
+
+/**
+ * Builds embed fields representing the dealer and all players at the table.
+ * @returns {import('discord.js').APIEmbedField[]}
+ */
+function buildTableFields() {
+  const fields = [];
+
+  if (dealer.hand.length > 0) {
+    const hideSecond = dealerHidden && dealer.hand.length >= 2;
+    const cardsText = hideSecond
+      ? `${dealer.hand[0].toString()}, ❓ (hidden)`
+      : formatHand(dealer.hand);
+    const scoreText = hideSecond
+      ? `${calculateScore([dealer.hand[0]])}+`
+      : `${dealer.score}${dealer.score > 21 ? ' - Bust' : ''}`;
+    fields.push({
+      name: `Dealer (Score: ${scoreText})`,
+      value: cardsText,
+      inline: true,
+    });
+  }
+
+  for (const player of table.players) {
+    const hands = player.splitHands ?? [
+      { cards: player.hand, score: player.score, bet: player.bet },
+    ];
+
+    hands.forEach((hand, idx) => {
+      const handLabel = hands.length > 1 ? ` (Hand ${idx + 1})` : '';
+      const cardsText = hand.cards.length > 0 ? formatHand(hand.cards) : 'Waiting for deal...';
+      const scorePart = hand.cards.length > 0 ? `Score: ${hand.score}` : `Credits: ${player.tokens}`;
+      const betPart = hand.bet > 0 ? `Bet: ${hand.bet}` : 'Bet: pending';
+      fields.push({
+        name: `${player.username}${handLabel}`,
+        value: `${cardsText}\n${scorePart} | ${betPart}`,
+        inline: true,
+      });
+    });
+  }
+
+  return fields;
+}
+
+/**
+ * Sends or edits the active blackjack2 game embed with the latest event and table state.
+ * @param {import('discord.js').TextBasedChannel} channel
+ * @param {object} [options]
+ * @param {string} [options.title]
+ * @param {import('discord.js').ColorResolvable} [options.color]
+ * @param {string} [options.event]
+ * @param {string} [options.prompt]
+ * @param {string} [options.footer]
+ * @param {boolean} [options.resetLog=false]
+ */
+async function updateGameEmbed(
+  channel,
+  { title, color, event, prompt, footer, resetLog = false } = {}
+) {
+  if (resetLog) {
+    eventLog = [];
+  }
+  if (title) lastEmbedTitle = title;
+  if (color) lastEmbedColor = color;
+  if (event) {
+    eventLog.push(event);
+    if (eventLog.length > MAX_EVENT_LOG) {
+      eventLog = eventLog.slice(-MAX_EVENT_LOG);
+    }
+  }
+
+  const parts = [];
+  if (eventLog.length > 0) {
+    parts.push(eventLog.join('\n'));
+  }
+  if (prompt) {
+    parts.push(`**${prompt}**`);
+  }
+
+  const embed = new EmbedBuilder()
+    .setTitle(lastEmbedTitle)
+    .setColor(lastEmbedColor)
+    .setDescription(parts.join('\n\n') || 'Waiting for game events...');
+
+  const fields = buildTableFields();
+  if (fields.length > 0) {
+    embed.addFields(fields);
+  }
+  if (footer) {
+    embed.setFooter({ text: footer });
+  }
+
+  if (!gameMessage) {
+    gameMessage = await channel.send({ embeds: [embed] });
+  } else {
+    try {
+      await gameMessage.edit({ embeds: [embed] });
+    } catch {
+      gameMessage = await channel.send({ embeds: [embed] });
+    }
+  }
+}
 
 /**
  * Handles a Discord message for joining the blackjack table.
@@ -112,9 +230,12 @@ export function calculateScore(hand) {
  */
 export async function promptBets(channel, timeoutMs = 30000) {
   for (const player of table.players) {
-    await channel.send(
-      `${player.username}, place your bet (minimum ${MIN_BET}, you have ${player.tokens} credits):`
-    );
+    const name = formatPlayerName(player.username);
+    await updateGameEmbed(channel, {
+      title: '♠️♥️ Blackjack — Betting ♣️♦️',
+      color: 'Blurple',
+      prompt: `${name}, place your bet (minimum ${MIN_BET}, you have ${player.tokens} credits):`,
+    });
 
     const collected = await channel.awaitMessages({
       filter: (m) =>
@@ -129,12 +250,14 @@ export async function promptBets(channel, timeoutMs = 30000) {
 
     if (!Number.isInteger(amount) || amount < MIN_BET) {
       player.bet = MIN_BET;
-      await channel.send(
-        `Invalid or no bet received. Defaulting ${player.username}'s bet to ${MIN_BET}.`
-      );
+      await updateGameEmbed(channel, {
+        event: `Invalid or no bet received. Defaulting ${name}'s bet to ${MIN_BET}.`,
+      });
     } else {
       player.bet = amount;
-      await channel.send(`${player.username} placed a bet of ${player.bet} credits.`);
+      await updateGameEmbed(channel, {
+        event: `${name} placed a bet of ${player.bet} credits.`,
+      });
     }
   }
 }
@@ -146,24 +269,50 @@ export async function promptBets(channel, timeoutMs = 30000) {
  */
 export async function dealInitialCards(channel) {
   if (roundInProgress) {
-    await channel.send('A round is already in progress.');
+    await channel.send({
+      embeds: [
+        new EmbedBuilder()
+          .setColor('Yellow')
+          .setDescription('A round is already in progress.'),
+      ],
+    });
     return;
   }
 
   if (table.isEmpty()) {
-    await channel.send('No players at the table to deal to.');
+    await channel.send({
+      embeds: [
+        new EmbedBuilder()
+          .setColor('Yellow')
+          .setDescription('No players at the table to deal to.'),
+      ],
+    });
     return;
   }
 
   roundInProgress = true;
+  gameMessage = null;
+  dealerHidden = true;
+
   try {
+    await updateGameEmbed(channel, {
+      title: '♠️♥️ Blackjack — Betting ♣️♦️',
+      color: 'Blurple',
+      event: 'New round started!',
+      resetLog: true,
+    });
+
     await promptBets(channel);
 
     const dealOne = async (target, hideCard = false) => {
       const card = drawCardToHand(target.hand);
       target.score = calculateScore(target.hand);
       const label = hideCard ? '❓ (hidden)' : card.toString();
-      await channel.send(`${target.username} was dealt ${label}`);
+      const targetName = target === dealer ? 'Dealer' : formatPlayerName(target.username);
+      await updateGameEmbed(channel, {
+        title: '♠️♥️ Blackjack — Dealing ♣️♦️',
+        event: `${targetName} was dealt ${label}`,
+      });
     };
 
     // Pass 1: each player one by one, then dealer (all revealed)
@@ -199,15 +348,24 @@ export async function dealInitialCards(channel) {
  * @param {import('discord.js').TextBasedChannel} channel
  */
 export async function endGame(channel) {
+  let reshuffledEvent;
+  if (shoe.size < shoe.capacity * 0.25) {
+    reshuffleShoe();
+    reshuffledEvent = 'Shoe reshuffled.';
+  }
+
+  await updateGameEmbed(channel, {
+    event: reshuffledEvent,
+    footer: 'Game over! Type `join` to start a new game.',
+  });
+
   table.players = [];
   dealer.hand = [];
   dealer.score = 0;
   roundInProgress = false;
-  if (shoe.size < shoe.capacity * 0.25) {
-    reshuffleShoe();
-    await channel.send('Shoe reshuffled.');
-  }
-  await channel.send('Game over! Type `join` to start a new game.');
+  dealerHidden = true;
+  gameMessage = null;
+  eventLog = [];
 }
 
 /**
@@ -239,36 +397,52 @@ export async function checkNatural21(channel) {
   const dealerHas21 = isNatural21(dealer);
 
   if (dealerHas21) {
+    dealerHidden = false;
     const dealerCards = dealer.hand.map((c) => c.toString()).join(', ');
-    await channel.send(`Dealer reveals natural 21 (${dealerCards})!`);
+    const outcomes = [`Dealer reveals natural 21 (${dealerCards})!`];
 
     const anyPlayerHas21 = table.players.some(isNatural21);
     if (!anyPlayerHas21) {
-      await channel.send('Dealer wins! All players lose.');
+      outcomes.push('Dealer wins! All players lose.');
     } else {
       for (const player of table.players) {
+        const name = formatPlayerName(player.username);
         if (isNatural21(player)) {
-          await channel.send(`${player.username} also has natural 21 — push!`);
+          outcomes.push(`${name} also has natural 21 — push!`);
         } else {
-          await channel.send(`${player.username} loses.`);
+          outcomes.push(`${name} loses.`);
         }
       }
     }
+
+    await updateGameEmbed(channel, {
+      title: '♠️♥️ Blackjack — Natural 21 ♣️♦️',
+      color: anyPlayerHas21 ? 'Yellow' : 'Red',
+      event: outcomes.join('\n'),
+    });
 
     table.players = [];
     return true;
   }
 
   const winners = table.players.filter(isNatural21);
-  for (const winner of winners) {
-    const payout = winner.bet * 2.5;
-    winner.tokens += payout;
-    await awardTokensToDB(winner.username, payout);
-    await channel.send(
-      `${winner.username} has natural 21 and wins ${payout} tokens! Removed from the table.`
-    );
+  if (winners.length > 0) {
+    const winEvents = [];
+    for (const winner of winners) {
+      const payout = winner.bet * 2.5;
+      winner.tokens += payout;
+      await awardTokensToDB(winner.username, payout);
+      winEvents.push(
+        `${formatPlayerName(winner.username)} has natural 21 and wins ${payout} tokens! Removed from the table.`
+      );
+    }
+    table.players = table.players.filter((p) => !isNatural21(p));
+    await updateGameEmbed(channel, {
+      title: '♠️♥️ Blackjack — Natural 21 ♣️♦️',
+      color: table.isEmpty() ? 'Green' : 'Blurple',
+      event: winEvents.join('\n'),
+    });
   }
-  table.players = table.players.filter((p) => !isNatural21(p));
 
   return table.isEmpty();
 }
@@ -315,23 +489,35 @@ function drawCardToHand(hand) {
  */
 export async function playPlayerTurns(channel, timeoutMs = 30000) {
   for (const player of table.players) {
+    const name = formatPlayerName(player.username);
     const hands = [player.hand];
     const handBets = [player.bet];
+
+    const syncSplitHands = () => {
+      player.splitHands = hands.map((cards, idx) => ({
+        cards,
+        score: calculateScore(cards),
+        bet: handBets[idx],
+      }));
+    };
 
     for (let handIndex = 0; handIndex < hands.length; handIndex++) {
       const currentHand = hands[handIndex];
       let score = calculateScore(currentHand);
       player.hand = currentHand;
       player.score = score;
+      syncSplitHands();
 
       while (score < 21) {
         const splittable = canSplitPair(currentHand);
         const handLabel = hands.length > 1 ? ` (Hand ${handIndex + 1})` : '';
         const splitOption = splittable ? ', or `split`' : '';
 
-        await channel.send(
-          `${player.username}${handLabel}: ${formatHand(currentHand)} (Score: ${score}) — type \`hit\`, \`stand\`${splitOption}:`
-        );
+        await updateGameEmbed(channel, {
+          title: '♠️♥️ Blackjack — Player Turns ♣️♦️',
+          color: 'Blurple',
+          prompt: `${name}${handLabel}: ${formatHand(currentHand)} (Score: ${score}) — type \`hit\`, \`stand\`${splitOption}:`,
+        });
 
         const collected = await channel.awaitMessages({
           filter: (m) =>
@@ -348,20 +534,27 @@ export async function playPlayerTurns(channel, timeoutMs = 30000) {
           const card = drawCardToHand(currentHand);
           score = calculateScore(currentHand);
           player.score = score;
-          await channel.send(
-            `${player.username}${handLabel} hits and draws ${card} (Score: ${score}).`
-          );
+          syncSplitHands();
 
           if (score > 21) {
-            await channel.send(`${player.username}${handLabel} busted with ${score}!`);
+            await updateGameEmbed(channel, {
+              event: `${name}${handLabel} hits, draws ${card}, and busts with ${score}!`,
+            });
             break;
           }
           if (score === 21) {
-            await channel.send(`${player.username}${handLabel} reached 21!`);
+            await updateGameEmbed(channel, {
+              event: `${name}${handLabel} hits, draws ${card}, and reaches 21!`,
+            });
             break;
           }
+          await updateGameEmbed(channel, {
+            event: `${name}${handLabel} hits and draws ${card} (Score: ${score}).`,
+          });
         } else if (action === 'stand') {
-          await channel.send(`${player.username}${handLabel} stands at ${score}.`);
+          await updateGameEmbed(channel, {
+            event: `${name}${handLabel} stands at ${score}.`,
+          });
           break;
         } else if (action === 'split' && splittable) {
           const secondCard = currentHand.pop();
@@ -374,23 +567,20 @@ export async function playPlayerTurns(channel, timeoutMs = 30000) {
 
           score = calculateScore(currentHand);
           player.score = score;
+          syncSplitHands();
 
-          await channel.send(
-            `${player.username} split! Hand ${handIndex + 1}: ${formatHand(currentHand)} (Score: ${score}) | Hand ${handIndex + 2}: ${formatHand(newHand)} (Score: ${calculateScore(newHand)}). Playing Hand ${handIndex + 1} first.`
-          );
+          await updateGameEmbed(channel, {
+            event: `${name} split! Hand ${handIndex + 1}: ${formatHand(currentHand)} (Score: ${score}) | Hand ${handIndex + 2}: ${formatHand(newHand)} (Score: ${calculateScore(newHand)}). Playing Hand ${handIndex + 1} first.`,
+          });
         } else {
-          await channel.send(
-            `Invalid action. Please type \`hit\`, \`stand\`${splitOption}.`
-          );
+          await updateGameEmbed(channel, {
+            event: `Invalid action from ${name}. Please type \`hit\`, \`stand\`${splitOption}.`,
+          });
         }
       }
     }
 
-    player.splitHands = hands.map((cards, idx) => ({
-      cards,
-      score: calculateScore(cards),
-      bet: handBets[idx],
-    }));
+    syncSplitHands();
   }
 }
 
@@ -399,39 +589,46 @@ export async function playPlayerTurns(channel, timeoutMs = 30000) {
  * @param {import('discord.js').TextBasedChannel} channel
  */
 export async function playDealerTurn(channel) {
+  dealerHidden = false;
   dealer.score = calculateScore(dealer.hand);
-  await channel.send(
-    `Dealer reveals second card (${dealer.hand[1]}): ${formatHand(dealer.hand)} (Score: ${dealer.score})`
-  );
+  await updateGameEmbed(channel, {
+    title: "♠️♥️ Blackjack — Dealer's Turn ♣️♦️",
+    color: 'Blurple',
+    event: `Dealer reveals second card (${dealer.hand[1]}): ${formatHand(dealer.hand)} (Score: ${dealer.score})`,
+  });
 
   while (dealer.score < 17) {
     const card = drawCardToHand(dealer.hand);
     dealer.score = calculateScore(dealer.hand);
-    await channel.send(
-      `Dealer draws ${card}: ${formatHand(dealer.hand)} (Score: ${dealer.score})`
-    );
+    await updateGameEmbed(channel, {
+      event: `Dealer draws ${card}: ${formatHand(dealer.hand)} (Score: ${dealer.score})`,
+    });
   }
 
   if (dealer.score > 21) {
-    await channel.send(`Dealer busts with ${dealer.score}!`);
+    await updateGameEmbed(channel, {
+      event: `Dealer busts with ${dealer.score}!`,
+    });
   } else {
-    await channel.send(`Dealer stands at ${dealer.score}.`);
+    await updateGameEmbed(channel, {
+      event: `Dealer stands at ${dealer.score}.`,
+    });
   }
 }
 
 /**
  * Settles all remaining player hands against the dealer, awards 2x bet to winners,
- * and updates a message in the channel with the final results.
+ * and updates the game embed with the final results.
  * @param {import('discord.js').TextBasedChannel} channel
  */
 export async function settleAndDisplayResults(channel) {
-  const resultsMessage = await channel.send('Calculating final results...');
-  const lines = [
-    `**Final Results**`,
-    `Dealer: ${formatHand(dealer.hand)} (Score: ${dealer.score}${dealer.score > 21 ? ' - Bust' : ''})`,
-  ];
+  dealerHidden = false;
+  const lines = [];
+  let wins = 0;
+  let losses = 0;
 
   for (const player of table.players) {
+    const name = formatPlayerName(player.username);
     const hands = player.splitHands ?? [
       { cards: player.hand, score: player.score, bet: player.bet },
     ];
@@ -441,29 +638,35 @@ export async function settleAndDisplayResults(channel) {
       const handLabel = hands.length > 1 ? ` (Hand ${i + 1})` : '';
 
       if (hand.score > 21) {
-        lines.push(
-          `${player.username}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Bust, loses.`
-        );
+        losses += 1;
+        lines.push(`${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Bust, loses.`);
       } else if (dealer.score > 21 || hand.score > dealer.score) {
+        wins += 1;
         const payout = hand.bet * 2;
         player.tokens += payout;
         await awardTokensToDB(player.username, payout);
         lines.push(
-          `${player.username}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Wins ${payout} tokens!`
+          `${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Wins ${payout} tokens!`
         );
       } else if (hand.score === dealer.score) {
-        lines.push(
-          `${player.username}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Push.`
-        );
+        lines.push(`${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Push.`);
       } else {
-        lines.push(
-          `${player.username}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Loses.`
-        );
+        losses += 1;
+        lines.push(`${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Loses.`);
       }
     }
   }
 
-  await resultsMessage.edit(lines.join('\n'));
+  let color = 'Yellow';
+  if (wins > 0 && losses === 0) color = 'Green';
+  else if (losses > 0 && wins === 0) color = 'Red';
+  else if (wins > 0 && losses > 0) color = 'Gold';
+
+  await updateGameEmbed(channel, {
+    title: '♠️♥️ Blackjack — Final Results ♣️♦️',
+    color,
+    event: lines.join('\n'),
+  });
 }
 
 /**
