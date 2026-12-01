@@ -1,0 +1,723 @@
+import { EmbedBuilder } from 'discord.js';
+import { Deck } from '../cards/Deck.js';
+import { Player } from '../player.js';
+import { loadDB, updateDB, createUser } from '../../helpers/manDataBase.js';
+
+const MIN_BET = 10;
+const MAX_EVENT_LOG = 10;
+
+/**
+ * Represents a blackjack table.
+ */
+export class Table {
+  /** @type {import('../player.js').Player[]} */
+  players = [];
+
+  /**
+   * Checks whether there are no players at the table.
+   * @returns {boolean} True if the players array is empty, false otherwise.
+   */
+  isEmpty() {
+    return this.players.length === 0;
+  }
+}
+
+export const table = new Table();
+let roundInProgress = false;
+let gameMessage = null;
+let eventLog = [];
+let dealerHidden = true;
+let currentTurnPlayer = null;
+let lastEmbedTitle = '♠️♥️ Blackjack ♣️♦️';
+let lastEmbedColor = 'Blurple';
+
+/**
+ * Formats a player's display name, falling back to username/mention if displayName is unset.
+ * @param {import('../player.js').Player} player
+ * @returns {string}
+ */
+function formatPlayerName(player) {
+  if (player.displayName) return player.displayName;
+  return /^\d+$/.test(player.username) ? `<@${player.username}>` : player.username;
+}
+
+/**
+ * Builds embed fields representing the dealer and all players at the table.
+ * @returns {import('discord.js').APIEmbedField[]}
+ */
+function buildTableFields() {
+  const fields = [];
+
+  if (dealer.hand.length > 0) {
+    const hideSecond = dealerHidden && dealer.hand.length >= 2;
+    const cardsText = hideSecond
+      ? `${dealer.hand[0].toString()}, ❓ (hidden)`
+      : formatHand(dealer.hand);
+    const scoreText = hideSecond
+      ? `${calculateScore([dealer.hand[0]])}+`
+      : `${dealer.score}${dealer.score > 21 ? ' - Bust' : ''}`;
+    fields.push({
+      name: `Dealer (Score: ${scoreText})`,
+      value: `${cardsText}\n\u200B`,
+      inline: true,
+    });
+  }
+
+  for (const player of table.players) {
+    const hands = player.splitHands ?? [
+      { cards: player.hand, score: player.score, bet: player.bet },
+    ];
+
+    hands.forEach((hand, idx) => {
+      const handLabel = hands.length > 1 ? ` (Hand ${idx + 1})` : '';
+      const cardsText = hand.cards.length > 0 ? formatHand(hand.cards) : 'Waiting for deal...';
+      const scorePart = hand.cards.length > 0 ? `Score: ${hand.score}` : `Credits: ${player.tokens}`;
+      const betPart = hand.bet > 0 ? `Bet: ${hand.bet}` : 'Bet: pending';
+      fields.push({
+        name: `${formatPlayerName(player)}${handLabel}`,
+        value: `${cardsText}\n\n${scorePart} | ${betPart}\n\u200B`,
+        inline: true,
+      });
+    });
+  }
+
+  return fields;
+}
+
+/**
+ * Builds the turn order section showing all players with a green dot underneath the active player.
+ * @returns {string | null}
+ */
+function buildTurnSection() {
+  if (!currentTurnPlayer || table.players.length === 0) return null;
+  const lines = table.players.map((p) => {
+    const name = formatPlayerName(p);
+    return p === currentTurnPlayer ? `${name}\n\u2003🟢` : name;
+  });
+  return `**Current Turn**\n${lines.join('\n')}`;
+}
+
+/**
+ * Sends or edits the active blackjack2 game embed with the latest event and table state.
+ * @param {import('discord.js').TextBasedChannel} channel
+ * @param {object} [options]
+ * @param {string} [options.title]
+ * @param {import('discord.js').ColorResolvable} [options.color]
+ * @param {string} [options.event]
+ * @param {string} [options.prompt]
+ * @param {string} [options.footer]
+ * @param {boolean} [options.resetLog=false]
+ */
+async function updateGameEmbed(
+  channel,
+  { title, color, event, prompt, footer, resetLog = false } = {}
+) {
+  if (resetLog) {
+    eventLog = [];
+  }
+  if (title) lastEmbedTitle = title;
+  if (color) lastEmbedColor = color;
+  if (event) {
+    const formattedLines = event
+      .split('\n')
+      .filter((line) => line.trim().length > 0)
+      .map((line) => (line.startsWith('- ') ? line : `- ${line}`));
+    eventLog.push(...formattedLines);
+    if (eventLog.length > MAX_EVENT_LOG) {
+      eventLog = eventLog.slice(-MAX_EVENT_LOG);
+    }
+  }
+
+  const parts = [];
+  if (eventLog.length > 0) {
+    parts.push(`**Events**\n${eventLog.join('\n')}`);
+  }
+  const turnSection = buildTurnSection();
+  if (turnSection) {
+    parts.push(turnSection);
+  }
+  if (prompt) {
+    parts.push(`**${prompt}**`);
+  }
+
+  const fields = buildTableFields();
+  let description = parts.join('\n\n') || '**Events**\nWaiting for game events...';
+  if (fields.length > 0) {
+    description += '\n\n**Scores**';
+  }
+
+  const embed = new EmbedBuilder()
+    .setTitle(lastEmbedTitle)
+    .setColor(lastEmbedColor)
+    .setDescription(description);
+
+  if (fields.length > 0) {
+    embed.addFields(fields);
+  }
+  if (footer) {
+    embed.setFooter({ text: footer });
+  }
+
+  if (!gameMessage) {
+    gameMessage = await channel.send({ embeds: [embed] });
+  } else {
+    try {
+      await gameMessage.edit({ embeds: [embed] });
+    } catch {
+      gameMessage = await channel.send({ embeds: [embed] });
+    }
+  }
+}
+
+/**
+ * Handles a Discord message for joining the blackjack table.
+ * Checks whether the player has enough credits for the minimum bet (10),
+ * but lets them join regardless until the hard check is wired up later.
+ * @param {import('discord.js').Message} message
+ * @returns {Promise<boolean>} True if the player joined, false otherwise.
+ */
+export async function handleJoin(message) {
+  if (message.author.bot) return false;
+  if (message.content.trim().toLowerCase() !== 'join') return false;
+
+  if (roundInProgress) {
+    await message.reply('A round is already in progress. Please wait until it finishes to join.');
+    return false;
+  }
+
+  const alreadyJoined = table.players.some(
+    (p) => p.username === message.author.id || p.username === message.author.username
+  );
+  if (alreadyJoined) {
+    await message.reply('You are already at the table.');
+    return false;
+  }
+
+  const player = new Player(message.author.id);
+  player.displayName =
+    message.member?.displayName ?? message.author.displayName ?? message.author.username;
+  const hasEnoughCredits = player.tokens >= MIN_BET;
+
+  // TODO: Wire up hard check and reject players below MIN_BET later.
+  table.players.push(player);
+
+  if (!hasEnoughCredits) {
+    await message.reply(
+      `${message.author.username} joined the table (warning: ${player.tokens} credits is below the minimum bet of ${MIN_BET}).`
+    );
+  } else {
+    await message.reply(`${message.author.username} joined the table.`);
+  }
+
+  return true;
+}
+
+export const dealer = new Player('dealer');
+
+export let shoe = new Deck(3);
+shoe.shuffle();
+
+/**
+ * Replaces and shuffles the three-deck shoe.
+ */
+export function reshuffleShoe() {
+  shoe = new Deck(3);
+  shoe.shuffle();
+}
+
+/**
+ * Calculates the blackjack score for a hand of Cards (aces count as 11 or 1).
+ * @param {import('../cards/Card.js').Card[]} hand
+ * @returns {number}
+ */
+export function calculateScore(hand) {
+  let score = 0;
+  let aces = 0;
+
+  for (const card of hand) {
+    if (card.rank === 14) {
+      aces += 1;
+      score += 11;
+    } else if (card.rank >= 11) {
+      score += 10;
+    } else {
+      score += card.rank;
+    }
+  }
+
+  while (score > 21 && aces > 0) {
+    score -= 10;
+    aces -= 1;
+  }
+
+  return score;
+}
+
+/**
+ * Prompts each player at the table to place a bet before cards are dealt.
+ * @param {import('discord.js').TextBasedChannel} channel
+ * @param {number} [timeoutMs=30000]
+ */
+export async function promptBets(channel, timeoutMs = 30000) {
+  for (const player of table.players) {
+    currentTurnPlayer = player;
+    const name = formatPlayerName(player);
+    await updateGameEmbed(channel, {
+      title: '♠️♥️ Blackjack — Betting ♣️♦️',
+      color: 'Blurple',
+      prompt: `${name}, place your bet (minimum ${MIN_BET}, you have ${player.tokens} credits):`,
+    });
+
+    const collected = await channel.awaitMessages({
+      filter: (m) =>
+        !m.author.bot &&
+        (m.author.id === player.username || m.author.username === player.username),
+      max: 1,
+      time: timeoutMs,
+    });
+
+    const reply = collected.first();
+    const amount = reply ? Number.parseInt(reply.content.trim(), 10) : NaN;
+
+    if (!Number.isInteger(amount) || amount < MIN_BET) {
+      player.bet = MIN_BET;
+      await updateGameEmbed(channel, {
+        event: `Invalid or no bet received. Defaulting ${name}'s bet to ${MIN_BET}.`,
+      });
+    } else {
+      player.bet = amount;
+      await updateGameEmbed(channel, {
+        event: `${name} placed a bet of ${player.bet} credits.`,
+      });
+    }
+  }
+  currentTurnPlayer = null;
+}
+
+/**
+ * Prompts players for bets, then deals two passes of one card per player followed by the dealer.
+ * Reveals every card except the dealer's second card.
+ * @param {import('discord.js').TextBasedChannel} channel
+ */
+export async function dealInitialCards(channel) {
+  if (roundInProgress) {
+    await channel.send({
+      embeds: [
+        new EmbedBuilder()
+          .setColor('Yellow')
+          .setDescription('A round is already in progress.'),
+      ],
+    });
+    return;
+  }
+
+  if (table.isEmpty()) {
+    await channel.send({
+      embeds: [
+        new EmbedBuilder()
+          .setColor('Yellow')
+          .setDescription('No players at the table to deal to.'),
+      ],
+    });
+    return;
+  }
+
+  roundInProgress = true;
+  gameMessage = null;
+  dealerHidden = true;
+  currentTurnPlayer = null;
+
+  try {
+    await updateGameEmbed(channel, {
+      title: '♠️♥️ Blackjack — Betting ♣️♦️',
+      color: 'Blurple',
+      event: 'New round started!',
+      resetLog: true,
+    });
+
+    await promptBets(channel);
+
+    const dealOne = async (target, hideCard = false) => {
+      const card = drawCardToHand(target.hand);
+      target.score = calculateScore(target.hand);
+      const label = hideCard ? '❓ (hidden)' : card.toString();
+      const targetName = target === dealer ? 'Dealer' : formatPlayerName(target);
+      await updateGameEmbed(channel, {
+        title: '♠️♥️ Blackjack — Dealing ♣️♦️',
+        event: `${targetName} was dealt ${label}`,
+      });
+    };
+
+    // Pass 1: each player one by one, then dealer (all revealed)
+    for (const player of table.players) {
+      await dealOne(player, false);
+    }
+    await dealOne(dealer, false);
+
+    // Pass 2: each player one by one (revealed), then dealer (hidden)
+    for (const player of table.players) {
+      await dealOne(player, false);
+    }
+    await dealOne(dealer, true);
+
+    const roundEnded = await checkNatural21(channel);
+    if (roundEnded) {
+      await endGame(channel);
+      return;
+    }
+
+    await playPlayerTurns(channel);
+    await playDealerTurn(channel);
+    await settleAndDisplayResults(channel);
+    await endGame(channel);
+  } finally {
+    roundInProgress = false;
+  }
+}
+
+/**
+ * Ends the blackjack game after a round completes and resets the table and dealer.
+ * Reshuffles the shoe if fewer than 25% of cards remain.
+ * @param {import('discord.js').TextBasedChannel} channel
+ */
+export async function endGame(channel) {
+  currentTurnPlayer = null;
+  let reshuffledEvent;
+  if (shoe.size < shoe.capacity * 0.25) {
+    reshuffleShoe();
+    reshuffledEvent = 'Shoe reshuffled.';
+  }
+
+  await updateGameEmbed(channel, {
+    event: reshuffledEvent,
+    footer: 'Game over! Type `join` to start a new game.',
+  });
+
+  table.players = [];
+  dealer.hand = [];
+  dealer.score = 0;
+  roundInProgress = false;
+  dealerHidden = true;
+  gameMessage = null;
+  eventLog = [];
+}
+
+/**
+ * Adds won tokens to the player's coins in dataBase.json.
+ * @param {string} userId
+ * @param {number} amount
+ */
+async function awardTokensToDB(userId, amount) {
+  const database = await loadDB();
+  let user = database.users.find((u) => u.user_id === userId || u.username === userId);
+  if (!user) {
+    user = createUser(userId);
+    database.users.push(user);
+  }
+  user.coins = (user.coins ?? 0) + amount;
+  await updateDB(database);
+}
+
+/**
+ * Checks for natural 21 after the initial two-card deal.
+ * - Dealer has 21 and no players do: dealer wins and each player loses.
+ * - Dealer has 21 and a player does: push for that player, other players lose.
+ * - Dealer does not have 21: any player with 21 wins and is removed from the table.
+ * @param {import('discord.js').TextBasedChannel} channel
+ * @returns {Promise<boolean>} True if the round ended immediately (dealer had 21 or no players remain).
+ */
+export async function checkNatural21(channel) {
+  const isNatural21 = (p) => p.hand.length === 2 && p.score === 21;
+  const dealerHas21 = isNatural21(dealer);
+
+  if (dealerHas21) {
+    dealerHidden = false;
+    const dealerCards = dealer.hand.map((c) => c.toString()).join(', ');
+    const outcomes = [`Dealer reveals natural 21 (${dealerCards})!`];
+
+    const anyPlayerHas21 = table.players.some(isNatural21);
+    if (!anyPlayerHas21) {
+      outcomes.push('Dealer wins! All players lose.');
+    } else {
+      for (const player of table.players) {
+        const name = formatPlayerName(player);
+        if (isNatural21(player)) {
+          outcomes.push(`${name} also has natural 21 — push!`);
+        } else {
+          outcomes.push(`${name} loses.`);
+        }
+      }
+    }
+
+    await updateGameEmbed(channel, {
+      title: '♠️♥️ Blackjack — Natural 21 ♣️♦️',
+      color: anyPlayerHas21 ? 'Yellow' : 'Red',
+      event: outcomes.join('\n'),
+    });
+
+    table.players = [];
+    return true;
+  }
+
+  const winners = table.players.filter(isNatural21);
+  if (winners.length > 0) {
+    const winEvents = [];
+    for (const winner of winners) {
+      const payout = winner.bet * 2.5;
+      winner.tokens += payout;
+      await awardTokensToDB(winner.username, payout);
+      winEvents.push(
+        `${formatPlayerName(winner)} has natural 21 and wins ${payout} tokens! Removed from the table.`
+      );
+    }
+    table.players = table.players.filter((p) => !isNatural21(p));
+    await updateGameEmbed(channel, {
+      title: '♠️♥️ Blackjack — Natural 21 ♣️♦️',
+      color: table.isEmpty() ? 'Green' : 'Blurple',
+      event: winEvents.join('\n'),
+    });
+  }
+
+  return table.isEmpty();
+}
+
+/**
+ * Formats a hand of cards for display.
+ * @param {import('../cards/Card.js').Card[]} hand
+ * @returns {string}
+ */
+function formatHand(hand) {
+  return hand.map((c) => c.toString()).join(', ');
+}
+
+/**
+ * Checks whether a two-card hand can be split (same rank or both 10-value cards).
+ * @param {import('../cards/Card.js').Card[]} hand
+ * @returns {boolean}
+ */
+export function canSplitPair(hand) {
+  if (hand.length !== 2) return false;
+  const blackjackValue = (c) => (c.rank >= 10 && c.rank <= 13 ? 10 : c.rank);
+  return blackjackValue(hand[0]) === blackjackValue(hand[1]);
+}
+
+/**
+ * Draws a single card from the shoe (reshuffling if empty) and pushes it onto the given hand.
+ * @param {import('../cards/Card.js').Card[]} hand
+ * @returns {import('../cards/Card.js').Card}
+ */
+function drawCardToHand(hand) {
+  if (shoe.size === 0) {
+    reshuffleShoe();
+  }
+  const [card] = shoe.draw(1);
+  hand.push(card);
+  return card;
+}
+
+/**
+ * Prompts each remaining player at the table to hit, stand, or split (when applicable)
+ * until they bust, reach 21, or stand. Plays out split hands sequentially.
+ * @param {import('discord.js').TextBasedChannel} channel
+ * @param {number} [timeoutMs=30000]
+ */
+export async function playPlayerTurns(channel, timeoutMs = 30000) {
+  for (const player of table.players) {
+    currentTurnPlayer = player;
+    const name = formatPlayerName(player);
+    const hands = [player.hand];
+    const handBets = [player.bet];
+
+    const syncSplitHands = () => {
+      player.splitHands = hands.map((cards, idx) => ({
+        cards,
+        score: calculateScore(cards),
+        bet: handBets[idx],
+      }));
+    };
+
+    for (let handIndex = 0; handIndex < hands.length; handIndex++) {
+      const currentHand = hands[handIndex];
+      let score = calculateScore(currentHand);
+      player.hand = currentHand;
+      player.score = score;
+      syncSplitHands();
+
+      while (score < 21) {
+        const splittable = canSplitPair(currentHand);
+        const handLabel = hands.length > 1 ? ` (Hand ${handIndex + 1})` : '';
+        const splitOption = splittable ? ', or `split`' : '';
+
+        await updateGameEmbed(channel, {
+          title: '♠️♥️ Blackjack — Player Turns ♣️♦️',
+          color: 'Blurple',
+          prompt: `${name}${handLabel}: ${formatHand(currentHand)} (Score: ${score}) — type \`hit\`, \`stand\`${splitOption}:`,
+        });
+
+        const collected = await channel.awaitMessages({
+          filter: (m) =>
+            !m.author.bot &&
+            (m.author.id === player.username || m.author.username === player.username),
+          max: 1,
+          time: timeoutMs,
+        });
+
+        const reply = collected.first();
+        const action = reply ? reply.content.trim().toLowerCase() : 'stand';
+
+        if (action === 'hit') {
+          const card = drawCardToHand(currentHand);
+          score = calculateScore(currentHand);
+          player.score = score;
+          syncSplitHands();
+
+          if (score > 21) {
+            await updateGameEmbed(channel, {
+              event: `${name}${handLabel} hits, draws ${card}, and busts with ${score}!`,
+            });
+            break;
+          }
+          if (score === 21) {
+            await updateGameEmbed(channel, {
+              event: `${name}${handLabel} hits, draws ${card}, and reaches 21!`,
+            });
+            break;
+          }
+          await updateGameEmbed(channel, {
+            event: `${name}${handLabel} hits and draws ${card} (Score: ${score}).`,
+          });
+        } else if (action === 'stand') {
+          await updateGameEmbed(channel, {
+            event: `${name}${handLabel} stands at ${score}.`,
+          });
+          break;
+        } else if (action === 'split' && splittable) {
+          const secondCard = currentHand.pop();
+          const newHand = [secondCard];
+          drawCardToHand(currentHand);
+          drawCardToHand(newHand);
+
+          const additionalBet = handBets[handIndex] ?? player.bet;
+          hands.splice(handIndex + 1, 0, newHand);
+          handBets.splice(handIndex + 1, 0, additionalBet);
+
+          score = calculateScore(currentHand);
+          player.score = score;
+          syncSplitHands();
+
+          await updateGameEmbed(channel, {
+            event: `${name} split (additional bet: ${additionalBet} credits)! Hand ${handIndex + 1}: ${formatHand(currentHand)} (Score: ${score}) | Hand ${handIndex + 2}: ${formatHand(newHand)} (Score: ${calculateScore(newHand)}). Playing Hand ${handIndex + 1} first.`,
+          });
+        } else {
+          await updateGameEmbed(channel, {
+            event: `Invalid action from ${name}. Please type \`hit\`, \`stand\`${splitOption}.`,
+          });
+        }
+      }
+    }
+
+    syncSplitHands();
+  }
+  currentTurnPlayer = null;
+}
+
+/**
+ * Reveals the dealer's second card and draws until the dealer busts or reaches 17+.
+ * @param {import('discord.js').TextBasedChannel} channel
+ */
+export async function playDealerTurn(channel) {
+  dealerHidden = false;
+  dealer.score = calculateScore(dealer.hand);
+  await updateGameEmbed(channel, {
+    title: "♠️♥️ Blackjack — Dealer's Turn ♣️♦️",
+    color: 'Blurple',
+    event: `Dealer reveals second card (${dealer.hand[1]}): ${formatHand(dealer.hand)} (Score: ${dealer.score})`,
+  });
+
+  while (dealer.score < 17) {
+    const card = drawCardToHand(dealer.hand);
+    dealer.score = calculateScore(dealer.hand);
+    await updateGameEmbed(channel, {
+      event: `Dealer draws ${card}: ${formatHand(dealer.hand)} (Score: ${dealer.score})`,
+    });
+  }
+
+  if (dealer.score > 21) {
+    await updateGameEmbed(channel, {
+      event: `Dealer busts with ${dealer.score}!`,
+    });
+  } else {
+    await updateGameEmbed(channel, {
+      event: `Dealer stands at ${dealer.score}.`,
+    });
+  }
+}
+
+/**
+ * Settles all remaining player hands against the dealer, awards 2x bet to winners,
+ * and updates the game embed with the final results.
+ * @param {import('discord.js').TextBasedChannel} channel
+ */
+export async function settleAndDisplayResults(channel) {
+  dealerHidden = false;
+  const lines = [];
+  let wins = 0;
+  let losses = 0;
+
+  for (const player of table.players) {
+    const name = formatPlayerName(player);
+    const hands = player.splitHands ?? [
+      { cards: player.hand, score: player.score, bet: player.bet },
+    ];
+
+    for (let i = 0; i < hands.length; i++) {
+      const hand = hands[i];
+      const handLabel = hands.length > 1 ? ` (Hand ${i + 1})` : '';
+
+      if (hand.score > 21) {
+        losses += 1;
+        lines.push(`${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Bust, loses.`);
+      } else if (dealer.score > 21 || hand.score > dealer.score) {
+        wins += 1;
+        const payout = hand.bet * 2;
+        player.tokens += payout;
+        await awardTokensToDB(player.username, payout);
+        lines.push(
+          `${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Wins ${payout} tokens!`
+        );
+      } else if (hand.score === dealer.score) {
+        lines.push(`${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Push.`);
+      } else {
+        losses += 1;
+        lines.push(`${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Loses.`);
+      }
+    }
+  }
+
+  let color = 'Yellow';
+  if (wins > 0 && losses === 0) color = 'Green';
+  else if (losses > 0 && wins === 0) color = 'Red';
+  else if (wins > 0 && losses > 0) color = 'Gold';
+
+  await updateGameEmbed(channel, {
+    title: '♠️♥️ Blackjack — Final Results ♣️♦️',
+    color,
+    event: lines.join('\n'),
+  });
+}
+
+/**
+ * Discord messageCreate handler for blackjack2.
+ * Listens for "join" to add players and "start" to deal the initial cards.
+ * @param {import('discord.js').Message} message
+ */
+export async function handleMessage(message) {
+  if (message.author.bot) return;
+
+  const content = message.content.trim().toLowerCase();
+  if (content === 'join') {
+    await handleJoin(message);
+  } else if (content === 'start') {
+    await dealInitialCards(message.channel);
+  }
+}
