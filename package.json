@@ -1,6 +1,6 @@
 {
   "name": "memebot_discord",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "this is a demo project for teaching how to build a discord bot",
   "scripts": {
     "build": "rm -rf build && esbuild $(find src -name '*.js') --platform=node --format=cjs --outdir=build --outbase=src",
