@@ -2,6 +2,24 @@ import { EmbedBuilder } from 'discord.js';
 import { Deck } from '../cards/Deck.js';
 import { Player } from '../player.js';
 import { loadDB, updateDB, createUser } from '../../helpers/manDataBase.js';
+import {
+  RIG_SCENARIOS,
+  normalizeScenarioName,
+  resolveScenario,
+  listRigScenarios,
+  buildRiggedDrawOrder,
+  createRiggedDeck,
+  createScenarioDeck,
+  formatRigHelp,
+} from './rigging.js';
+
+export {
+  RIG_SCENARIOS,
+  listRigScenarios,
+  buildRiggedDrawOrder,
+  createRiggedDeck,
+  createScenarioDeck,
+};
 
 const MIN_BET = 10;
 const MAX_EVENT_LOG = 10;
@@ -30,6 +48,8 @@ let dealerHidden = true;
 let currentTurnPlayer = null;
 let lastEmbedTitle = '♠️♥️ Blackjack ♣️♦️';
 let lastEmbedColor = 'Blurple';
+let pendingRig = null;
+let shoeWasRigged = false;
 
 /**
  * Formats a player's display name, falling back to username/mention if displayName is unset.
@@ -226,6 +246,124 @@ export function reshuffleShoe() {
 }
 
 /**
+ * Clears any armed blackjack rig so the next game uses a normal shuffled shoe.
+ */
+export function clearBlackjackRig() {
+  pendingRig = null;
+}
+
+/**
+ * Returns a copy of the currently armed blackjack rig, or null if none is set.
+ * @returns {{ scenario: string, description: string } | null}
+ */
+export function getBlackjackRig() {
+  if (!pendingRig) return null;
+  return {
+    scenario: pendingRig.scenario,
+    description: pendingRig.description,
+  };
+}
+
+/**
+ * Arms one of the 7 rigged scenarios for the next blackjack game (or clears the rig).
+ * Rejects the rig if a game is already open or a round is in progress.
+ * @param {string} scenarioInput
+ * @returns {{ ok: boolean, scenario?: string, description?: string, cleared?: boolean, reason?: string, message?: string }}
+ */
+export function rigBlackjack(scenarioInput) {
+  if (roundInProgress) {
+    return {
+      ok: false,
+      reason: 'round-in-progress',
+      message:
+        'A blackjack round is already in progress. Rig commands must be run before a game is opened and started.',
+    };
+  }
+  if (!table.isEmpty()) {
+    return {
+      ok: false,
+      reason: 'game-open',
+      message: `A blackjack game is already open (${table.players.length} player(s) at the table). Rig commands must be run before a game is opened and started.`,
+    };
+  }
+
+  const normalized = normalizeScenarioName(scenarioInput);
+  if (['clear', 'reset', 'off', 'none'].includes(normalized)) {
+    pendingRig = null;
+    return {
+      ok: true,
+      cleared: true,
+      message: 'Cleared pending blackjack rig. Next game will use a normal shuffled shoe.',
+    };
+  }
+
+  const scenario = resolveScenario(scenarioInput);
+  if (!scenario) {
+    return {
+      ok: false,
+      reason: 'invalid-scenario',
+      message: `Unknown blackjack rig scenario: "${String(scenarioInput ?? '').trim()}". Type \`rig blackjack help\` to see available scenarios.`,
+    };
+  }
+
+  pendingRig = {
+    scenario,
+    description: RIG_SCENARIOS[scenario].description,
+  };
+  return {
+    ok: true,
+    scenario: pendingRig.scenario,
+    description: pendingRig.description,
+  };
+}
+
+/**
+ * Handles the Discord message command `rig blackjack <scenario>` before a game is opened and started.
+ * @param {import('discord.js').Message} message
+ * @returns {Promise<boolean>} True if the command was handled successfully, false otherwise.
+ */
+export async function handleRig(message) {
+  if (message.author?.bot) return false;
+  const match = message.content.trim().match(/^rig\s+blackjack(?:\s+(.*))?$/i);
+  if (!match) return false;
+
+  const rawArg = (match[1] ?? '').trim();
+  const normalized = normalizeScenarioName(rawArg);
+
+  if (!normalized || normalized === 'help' || normalized === 'list') {
+    const statusLine = pendingRig
+      ? `Currently armed: **${pendingRig.scenario}** — ${pendingRig.description}\n\n`
+      : '';
+    await message.reply(`${statusLine}${formatRigHelp()}`);
+    return true;
+  }
+
+  if (normalized === 'status') {
+    const statusMsg = pendingRig
+      ? `Blackjack rig is armed for **${pendingRig.scenario}** — ${pendingRig.description}`
+      : 'No blackjack rig is currently set.';
+    await message.reply(statusMsg);
+    return true;
+  }
+
+  const result = rigBlackjack(rawArg);
+  if (!result.ok) {
+    await message.reply(result.message);
+    return false;
+  }
+
+  if (result.cleared) {
+    await message.reply(result.message);
+    return true;
+  }
+
+  await message.reply(
+    `Blackjack rigged for the next game: **${result.scenario}** — ${result.description}\nOpen a game with \`/blackjack\` or \`join\`, then type \`start\`.`
+  );
+  return true;
+}
+
+/**
  * Calculates the blackjack score for a hand of Cards (aces count as 11 or 1).
  * @param {import('../cards/Card.js').Card[]} hand
  * @returns {number}
@@ -322,6 +460,15 @@ export async function dealInitialCards(channel) {
     return;
   }
 
+  let riggedNotice;
+  if (pendingRig) {
+    const { scenario, deck } = createScenarioDeck(pendingRig.scenario, table.players.length);
+    shoe = deck;
+    shoeWasRigged = true;
+    riggedNotice = `Rigged scenario active: ${scenario}`;
+    pendingRig = null;
+  }
+
   roundInProgress = true;
   gameMessage = null;
   dealerHidden = true;
@@ -331,7 +478,7 @@ export async function dealInitialCards(channel) {
     await updateGameEmbed(channel, {
       title: '♠️♥️ Blackjack — Betting ♣️♦️',
       color: 'Blurple',
-      event: 'New round started!',
+      event: riggedNotice ? `New round started!\n${riggedNotice}` : 'New round started!',
       resetLog: true,
     });
 
@@ -372,12 +519,16 @@ export async function dealInitialCards(channel) {
     await endGame(channel);
   } finally {
     roundInProgress = false;
+    if (shoeWasRigged) {
+      reshuffleShoe();
+      shoeWasRigged = false;
+    }
   }
 }
 
 /**
  * Ends the blackjack game after a round completes and resets the table and dealer.
- * Reshuffles the shoe if fewer than 25% of cards remain.
+ * Reshuffles the shoe if fewer than 25% of cards remain or if a rigged shoe was used.
  * @param {import('discord.js').TextBasedChannel} channel
  */
 export async function endGame(channel) {
@@ -386,7 +537,10 @@ export async function endGame(channel) {
   if (shoe.size < shoe.capacity * 0.25) {
     reshuffleShoe();
     reshuffledEvent = 'Shoe reshuffled.';
+  } else if (shoeWasRigged) {
+    reshuffleShoe();
   }
+  shoeWasRigged = false;
 
   await updateGameEmbed(channel, {
     event: reshuffledEvent,
@@ -708,7 +862,7 @@ export async function settleAndDisplayResults(channel) {
 
 /**
  * Discord messageCreate handler for blackjack2.
- * Listens for "join" to add players and "start" to deal the initial cards.
+ * Listens for "rig blackjack ...", "join" to add players, and "start" to deal the initial cards.
  * @param {import('discord.js').Message} message
  */
 export async function handleMessage(message) {
@@ -719,5 +873,7 @@ export async function handleMessage(message) {
     await handleJoin(message);
   } else if (content === 'start') {
     await dealInitialCards(message.channel);
+  } else if (/^rig\s+blackjack(?:\s|$)/.test(content)) {
+    await handleRig(message);
   }
 }
