@@ -1,5 +1,5 @@
-import { playPoker } from './poker.js';
-import { loadDB } from '../../helpers/manDataBase.js';
+import { playPoker, MIN_PLAYERS, MAX_PLAYERS } from './poker.js';
+import { loadDB, updateDB } from '../../helpers/manDataBase.js';
 
 // =====================================================================================
 // POKER <-> DISCORD GLUE
@@ -46,6 +46,10 @@ export async function startPokerGame(channel, users, dealer = 0) {
     // -------------------------------------------------------------------------------
     // Each player brings all of their coins to the table.
     // Users who aren't in the database yet have 0 coins.
+    if (users.length < MIN_PLAYERS || users.length > MAX_PLAYERS) {
+        await channel.send(`Poker needs ${MIN_PLAYERS} to ${MAX_PLAYERS} players (this room has ${users.length}).`).catch(console.error);
+        throw new RangeError(`poker needs ${MIN_PLAYERS}-${MAX_PLAYERS} players, got ${users.length}`);
+    }
     const database = await loadDB();
     const players = users.map(user => ({
         id: user.id,
@@ -62,7 +66,7 @@ export async function startPokerGame(channel, users, dealer = 0) {
     }
 
     // -------------------------------------------------------------------------------
-    // 2. ANNOUNCE   (TODO)
+    // 2. ANNOUNCE  
     //
     // announce(text) gets one ready-to-print string per game event, e.g.
     //   "Bob posts small blind 5", "Alice raises to 40", "Carl wins 120"
@@ -144,18 +148,22 @@ export async function startPokerGame(channel, users, dealer = 0) {
     }
 
     // -------------------------------------------------------------------------------
-    // 5. DELTA   (TODO)
+    // 5. DELTA
     //
-    // delta(id, amount) is called ONCE per player at the END of the hand with their net
+    // delta(id, amount) is called once per player at the end of the hand with their net
     // result: +60 if they won 60, -25 if they lost 25. Players who broke even are skipped.
-    // It should add `amount` to that user's coins and save.
+    // It adds `amount` to that user's coins, counts the hand as a win or loss, and saves.
     // The game awaits each call one at a time, so a read -> change -> write on
     // dataBase.json is safe within one game.
     // If anything crashes mid-hand, delta is never called and nobody's coins change.
     // -------------------------------------------------------------------------------
     async function delta(id, amount) {
-        // TODO: loadDB(), find user with user_id === id, user.coins += amount, updateDB()
-        console.log(`[poker] delta ${id} ${amount}`);
+        const db = await loadDB();
+        const user = db.users.find(u => u.user_id === id);
+        user.coins += amount;
+        const field = amount > 0 ? 'wins' : 'losses';
+        user[field] = (user[field] ?? 0) + 1; // older records may not have these fields yet
+        await updateDB(db);
     }
 
     // -------------------------------------------------------------------------------

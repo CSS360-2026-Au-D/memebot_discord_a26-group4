@@ -7,7 +7,6 @@ import { Card, Suit } from './Card.js';
 export class Deck {
     #capacity; // number of 52-card decks in the total deck
     #cards = [];
-    #discarded = [];
 
     constructor(source = 1, { allowDuplicates = false } = {}) {
         if (Array.isArray(source)) {

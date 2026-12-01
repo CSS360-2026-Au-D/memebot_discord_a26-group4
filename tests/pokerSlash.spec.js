@@ -3,7 +3,8 @@ import { promises as fs } from 'fs';
 import os from 'os';
 import nodePath from 'path';
 import { formatTurn, startPokerGame } from '../src/games/poker/pokerSlash.js';
-import { updateDB } from '../src/helpers/manDataBase.js';
+import { loadDB, updateDB } from '../src/helpers/manDataBase.js';
+import { games } from '../src/games/rooms/gameRegistry.js';
 
 describe('Poker Turn Display Unit Tests', () => {
   // startPokerGame reads ./dataBase.json relative to the working directory,
@@ -81,5 +82,93 @@ describe('Poker Turn Display Unit Tests', () => {
     expect(channel.sent).to.deep.equal([
       'Poker hand cancelled: Bob, Carl need coins to play.'
     ]);
+  });
+  it('checks delta saves coins and wins/losses after a hand', async () => {
+    await updateDB({
+      users: [
+        { user_id: '111', dailyCheckin: false, coins: 100 },               // old record, no wins/losses yet
+        { user_id: '222', dailyCheckin: false, coins: 50, wins: 2, losses: 1 }
+      ]
+    });
+    const result = await startPokerGame(fakeChannel(), [alice, bob]);
+    const db = await loadDB();
+    const a = db.users.find(u => u.user_id === '111');
+    const b = db.users.find(u => u.user_id === '222');
+
+    // database coins match what the game says each player won or lost
+    const net = id => result.players.find(p => p.id === id).net;
+    expect(a.coins).to.equal(100 + net('111'));
+    expect(b.coins).to.equal(50 + net('222'));
+    // poker only moves coins between players, it never creates or destroys them
+    expect(a.coins + b.coins).to.equal(150);
+
+    // whoever came out ahead gets a win, the other a loss (ties move no coins, so no record)
+    if (net('111') !== 0) {
+      const [winner, loser] = net('111') > 0 ? [a, b] : [b, a];
+      expect(winner.wins).to.equal(winner === a ? 1 : 3);
+      expect(loser.losses).to.equal(loser === a ? 1 : 2);
+    }
+  });
+
+  it('checks too few or too many players are turned away', async () => {
+    for (const users of [[alice], Array.from({ length: 7 }, (_, i) => ({ id: `${i}`, username: `P${i}` }))]) {
+      const channel = fakeChannel();
+      let error;
+      try { await startPokerGame(channel, users); } catch (e) { error = e; }
+      expect(error).to.be.instanceOf(RangeError);
+      expect(channel.sent).to.deep.equal([`Poker needs 2 to 6 players (this room has ${users.length}).`]);
+    }
+  });
+});
+
+describe('Poker Room Hookup Unit Tests', () => {
+  const originalDir = process.cwd();
+  let tempDir;
+
+  beforeEach(async () => {
+    tempDir = await fs.mkdtemp(nodePath.join(os.tmpdir(), 'memebot-poker-room-'));
+    process.chdir(tempDir);
+  });
+
+  afterEach(async () => {
+    process.chdir(originalDir);
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  // Fake room channel: records messages and looks up users by id like channel.client.users.fetch
+  const fakeRoomChannel = (names) => {
+    const sent = [];
+    return {
+      sent,
+      send: async (text) => { sent.push(text); },
+      client: { users: { fetch: async (id) => ({ id, username: names[id] }) } },
+    };
+  };
+
+  it('checks the poker button plays a hand and gives the room back', async () => {
+    await updateDB({
+      users: [
+        { user_id: '111', dailyCheckin: false, coins: 100 },
+        { user_id: '222', dailyCheckin: false, coins: 100 }
+      ]
+    });
+    const channel = fakeRoomChannel({ 111: 'Alice', 222: 'Bob' });
+    let finished = 0;
+    await games.poker.start(channel, ['111', '222'], () => { finished++; });
+
+    const log = channel.sent.join('\n');
+    expect(log).to.include('Alice posts small blind 5'); // names came from the user lookup
+    expect(log).to.match(/wins? \d+/);                  // the hand reached the payout
+    expect(finished).to.equal(1);
+  });
+
+  it('checks a failed hand still gives the room back exactly once', async () => {
+    await updateDB({ users: [] }); // nobody has coins
+    const channel = fakeRoomChannel({ 111: 'Alice', 222: 'Bob' });
+    let finished = 0;
+    await games.poker.start(channel, ['111', '222'], () => { finished++; }); // must not throw
+
+    expect(channel.sent).to.deep.equal(['Poker hand cancelled: Alice, Bob need coins to play.']);
+    expect(finished).to.equal(1);
   });
 });
