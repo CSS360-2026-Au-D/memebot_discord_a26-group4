@@ -1,0 +1,952 @@
+SPDXVersion: SPDX-2.3
+DataLicense: CC0-1.0
+SPDXID: SPDXRef-DOCUMENT
+DocumentName: memebot_discord
+DocumentNamespace: https://anchore.com/syft/dir/memebot_discord-48d253a4-f3f3-43af-a155-b4a4e4ae01a0
+LicenseListVersion: 3.29
+Creator: Organization: Anchore, Inc
+Creator: Tool: syft-1.57.2
+Created: 2026-12-01T05:28:05Z
+
+##### Unpackaged files
+
+FileName: .github/workflows/build-and-deploy.yml
+SPDXID: SPDXRef-File-.github-workflows-build-and-deploy.yml-8655c0f19474fdc2
+FileType: TEXT
+FileChecksum: SHA1: e769a1e1bb1e5d9cd9905a1fd74b3e714848f5cc
+FileChecksum: SHA256: ce0c6170fadd9ebbb4f50eb6511e1d0fb7e6bc23a2c1f03fb8b55c38240e8193
+LicenseConcluded: NOASSERTION
+LicenseInfoInFile: NOASSERTION
+FileCopyrightText: NOASSERTION
+
+FileName: .github/workflows/ci.yml
+SPDXID: SPDXRef-File-.github-workflows-ci.yml-7561d461b00ff11d
+FileType: TEXT
+FileChecksum: SHA1: ef5260ef15e54769f979eb86aa4950f91293cd1a
+FileChecksum: SHA256: 213229965429823e6fe586650de17db098b26dbd18d7835f93c46f8556320d9e
+LicenseConcluded: NOASSERTION
+LicenseInfoInFile: NOASSERTION
+FileCopyrightText: NOASSERTION
+
+FileName: package-lock.json
+SPDXID: SPDXRef-File-package-lock.json-fd71c2238fc07657
+FileType: APPLICATION
+FileChecksum: SHA1: ba4b82ef5e71fb89b7c76b1e69079fee93ef1893
+FileChecksum: SHA256: c8a57e38f10cec9eff34c2cdcf4ec1e34dbc2e499c2ba0ce478100f589f9b49e
+LicenseConcluded: NOASSERTION
+LicenseInfoInFile: NOASSERTION
+FileCopyrightText: NOASSERTION
+
+##### Package: memebot_discord
+
+PackageName: memebot_discord
+SPDXID: SPDXRef-DocumentRoot-Directory-memebot-discord
+PackageVersion: 2.0.0
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: NOASSERTION
+PrimaryPackagePurpose: FILE
+PackageVerificationCode: ac1cc7c6c9b19e92f1a904ce592f6112f95414a5
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+
+##### Package: actions/checkout
+
+PackageName: actions/checkout
+SPDXID: SPDXRef-Package-github-action-actions-checkout-6c6b4648c07f7f27
+PackageVersion: v2
+PackageSupplier: Organization: GitHub
+PackageOriginator: Organization: GitHub
+PackageDownloadLocation: NOASSERTION
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from GitHub Actions workflow file or composite action file: /.github/workflows/build-and-deploy.yml
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:actions\/checkout:actions\/checkout:v2:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:github/actions/checkout@v2
+
+##### Package: actions/checkout
+
+PackageName: actions/checkout
+SPDXID: SPDXRef-Package-github-action-actions-checkout-fa2e67b8c20f75f3
+PackageVersion: v4
+PackageSupplier: Organization: GitHub
+PackageOriginator: Organization: GitHub
+PackageDownloadLocation: NOASSERTION
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from GitHub Actions workflow file or composite action file: /.github/workflows/ci.yml
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:actions\/checkout:actions\/checkout:v4:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:github/actions/checkout@v4
+
+##### Package: actions/setup-node
+
+PackageName: actions/setup-node
+SPDXID: SPDXRef-Package-github-action-actions-setup-node-0655ed1d97886acf
+PackageVersion: v4
+PackageSupplier: Organization: GitHub
+PackageOriginator: Organization: GitHub
+PackageDownloadLocation: NOASSERTION
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from GitHub Actions workflow file or composite action file: /.github/workflows/ci.yml
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:actions\/setup-node:actions\/setup-node:v4:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:actions\/setup-node:actions\/setup_node:v4:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:actions\/setup_node:actions\/setup-node:v4:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:actions\/setup_node:actions\/setup_node:v4:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:actions\/setup:actions\/setup-node:v4:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:actions\/setup:actions\/setup_node:v4:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:github/actions/setup-node@v4
+
+##### Package: docker/build-push-action
+
+PackageName: docker/build-push-action
+SPDXID: SPDXRef-Package-github-action-docker-build-push-action-e52fdfd5bbbba453
+PackageVersion: v2
+PackageSupplier: Organization: docker
+PackageOriginator: Organization: docker
+PackageDownloadLocation: NOASSERTION
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from GitHub Actions workflow file or composite action file: /.github/workflows/build-and-deploy.yml
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/build-push-action:docker\/build-push-action:v2:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/build-push-action:docker\/build_push_action:v2:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/build_push_action:docker\/build-push-action:v2:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/build_push_action:docker\/build_push_action:v2:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/build-push:docker\/build-push-action:v2:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/build-push:docker\/build_push_action:v2:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/build_push:docker\/build-push-action:v2:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/build_push:docker\/build_push_action:v2:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/build:docker\/build-push-action:v2:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/build:docker\/build_push_action:v2:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:github/docker/build-push-action@v2
+
+##### Package: docker/login-action
+
+PackageName: docker/login-action
+SPDXID: SPDXRef-Package-github-action-docker-login-action-d70a6af7ffbe2f77
+PackageVersion: v1
+PackageSupplier: Organization: docker
+PackageOriginator: Organization: docker
+PackageDownloadLocation: NOASSERTION
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from GitHub Actions workflow file or composite action file: /.github/workflows/build-and-deploy.yml
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/login-action:docker\/login-action:v1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/login-action:docker\/login_action:v1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/login_action:docker\/login-action:v1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/login_action:docker\/login_action:v1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/login:docker\/login-action:v1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/login:docker\/login_action:v1:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:github/docker/login-action@v1
+
+##### Package: docker/setup-buildx-action
+
+PackageName: docker/setup-buildx-action
+SPDXID: SPDXRef-Package-github-action-docker-setup-buildx-action-ee21302d2ce44afc
+PackageVersion: v1
+PackageSupplier: Organization: docker
+PackageOriginator: Organization: docker
+PackageDownloadLocation: NOASSERTION
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from GitHub Actions workflow file or composite action file: /.github/workflows/build-and-deploy.yml
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/setup-buildx-action:docker\/setup-buildx-action:v1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/setup-buildx-action:docker\/setup_buildx_action:v1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/setup_buildx_action:docker\/setup-buildx-action:v1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/setup_buildx_action:docker\/setup_buildx_action:v1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/setup-buildx:docker\/setup-buildx-action:v1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/setup-buildx:docker\/setup_buildx_action:v1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/setup_buildx:docker\/setup-buildx-action:v1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/setup_buildx:docker\/setup_buildx_action:v1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/setup:docker\/setup-buildx-action:v1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:docker\/setup:docker\/setup_buildx_action:v1:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:github/docker/setup-buildx-action@v1
+
+##### Package: @discordjs/builders
+
+PackageName: @discordjs/builders
+SPDXID: SPDXRef-Package-npm--discordjs-builders-aa8ea92bfef157a4
+PackageVersion: 1.15.0
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/@discordjs/builders/-/builders-1.15.0.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: Apache-2.0
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@discordjs\/builders:\@discordjs\/builders:1.15.0:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/%40discordjs/builders@1.15.0
+
+##### Package: @discordjs/collection
+
+PackageName: @discordjs/collection
+SPDXID: SPDXRef-Package-npm--discordjs-collection-21f833234ea25212
+PackageVersion: 1.5.3
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/@discordjs/collection/-/collection-1.5.3.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: Apache-2.0
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@discordjs\/collection:\@discordjs\/collection:1.5.3:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/%40discordjs/collection@1.5.3
+
+##### Package: @discordjs/collection
+
+PackageName: @discordjs/collection
+SPDXID: SPDXRef-Package-npm--discordjs-collection-47493fe9900a54ce
+PackageVersion: 2.1.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/@discordjs/collection/-/collection-2.1.1.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: Apache-2.0
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@discordjs\/collection:\@discordjs\/collection:2.1.1:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/%40discordjs/collection@2.1.1
+
+##### Package: @discordjs/formatters
+
+PackageName: @discordjs/formatters
+SPDXID: SPDXRef-Package-npm--discordjs-formatters-1267c2cb8b7497a4
+PackageVersion: 0.6.2
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/@discordjs/formatters/-/formatters-0.6.2.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: Apache-2.0
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@discordjs\/formatters:\@discordjs\/formatters:0.6.2:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/%40discordjs/formatters@0.6.2
+
+##### Package: @discordjs/rest
+
+PackageName: @discordjs/rest
+SPDXID: SPDXRef-Package-npm--discordjs-rest-12a33521beaba67b
+PackageVersion: 2.6.3
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/@discordjs/rest/-/rest-2.6.3.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: Apache-2.0
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@discordjs\/rest:\@discordjs\/rest:2.6.3:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/%40discordjs/rest@2.6.3
+
+##### Package: @discordjs/util
+
+PackageName: @discordjs/util
+SPDXID: SPDXRef-Package-npm--discordjs-util-1727d9ba3b75ef02
+PackageVersion: 1.2.0
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/@discordjs/util/-/util-1.2.0.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: Apache-2.0
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@discordjs\/util:\@discordjs\/util:1.2.0:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/%40discordjs/util@1.2.0
+
+##### Package: @discordjs/ws
+
+PackageName: @discordjs/ws
+SPDXID: SPDXRef-Package-npm--discordjs-ws-42931fb60fc7a612
+PackageVersion: 1.2.3
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/@discordjs/ws/-/ws-1.2.3.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: Apache-2.0
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@discordjs\/ws:\@discordjs\/ws:1.2.3:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/%40discordjs/ws@1.2.3
+
+##### Package: @sapphire/async-queue
+
+PackageName: @sapphire/async-queue
+SPDXID: SPDXRef-Package-npm--sapphire-async-queue-d47be54cf1e7c90e
+PackageVersion: 1.5.5
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/@sapphire/async-queue/-/async-queue-1.5.5.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@sapphire\/async-queue:\@sapphire\/async-queue:1.5.5:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@sapphire\/async-queue:\@sapphire\/async_queue:1.5.5:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@sapphire\/async_queue:\@sapphire\/async-queue:1.5.5:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@sapphire\/async_queue:\@sapphire\/async_queue:1.5.5:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@sapphire\/async:\@sapphire\/async-queue:1.5.5:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@sapphire\/async:\@sapphire\/async_queue:1.5.5:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/%40sapphire/async-queue@1.5.5
+
+##### Package: @sapphire/shapeshift
+
+PackageName: @sapphire/shapeshift
+SPDXID: SPDXRef-Package-npm--sapphire-shapeshift-5848028c1c19de3e
+PackageVersion: 4.0.0
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/@sapphire/shapeshift/-/shapeshift-4.0.0.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@sapphire\/shapeshift:\@sapphire\/shapeshift:4.0.0:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/%40sapphire/shapeshift@4.0.0
+
+##### Package: @sapphire/snowflake
+
+PackageName: @sapphire/snowflake
+SPDXID: SPDXRef-Package-npm--sapphire-snowflake-8de28c29f94d606f
+PackageVersion: 3.5.5
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/@sapphire/snowflake/-/snowflake-3.5.5.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@sapphire\/snowflake:\@sapphire\/snowflake:3.5.5:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/%40sapphire/snowflake@3.5.5
+
+##### Package: @types/node
+
+PackageName: @types/node
+SPDXID: SPDXRef-Package-npm--types-node-4a64aa61e4fe6bdb
+PackageVersion: 26.6.11
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/@types/node/-/node-26.6.11.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@types\/node:\@types\/node:26.6.11:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/%40types/node@26.6.11
+
+##### Package: @types/ws
+
+PackageName: @types/ws
+SPDXID: SPDXRef-Package-npm--types-ws-213cb11a354cb178
+PackageVersion: 8.18.2
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/@types/ws/-/ws-8.18.2.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@types\/ws:\@types\/ws:8.18.2:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/%40types/ws@8.18.2
+
+##### Package: @vladfrangu/async_event_emitter
+
+PackageName: @vladfrangu/async_event_emitter
+SPDXID: SPDXRef-Package-npm--vladfrangu-async-event-emitter-4d7a13f2725a7901
+PackageVersion: 2.4.7
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/@vladfrangu/async_event_emitter/-/async_event_emitter-2.4.7.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@vladfrangu\/async-event-emitter:\@vladfrangu\/async-event-emitter:2.4.7:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@vladfrangu\/async-event-emitter:\@vladfrangu\/async_event_emitter:2.4.7:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@vladfrangu\/async_event_emitter:\@vladfrangu\/async-event-emitter:2.4.7:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@vladfrangu\/async_event_emitter:\@vladfrangu\/async_event_emitter:2.4.7:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@vladfrangu\/async-event:\@vladfrangu\/async-event-emitter:2.4.7:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@vladfrangu\/async-event:\@vladfrangu\/async_event_emitter:2.4.7:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@vladfrangu\/async_event:\@vladfrangu\/async-event-emitter:2.4.7:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@vladfrangu\/async_event:\@vladfrangu\/async_event_emitter:2.4.7:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@vladfrangu\/async:\@vladfrangu\/async-event-emitter:2.4.7:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@vladfrangu\/async:\@vladfrangu\/async_event_emitter:2.4.7:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/%40vladfrangu/async_event_emitter@2.4.7
+
+##### Package: ascii-table
+
+PackageName: ascii-table
+SPDXID: SPDXRef-Package-npm-ascii-table-80d2cc80041d86ec
+PackageVersion: 0.0.9
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/ascii-table/-/ascii-table-0.0.9.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:ascii-table:ascii-table:0.0.9:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:ascii-table:ascii_table:0.0.9:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:ascii_table:ascii-table:0.0.9:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:ascii_table:ascii_table:0.0.9:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:ascii:ascii-table:0.0.9:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:ascii:ascii_table:0.0.9:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/ascii-table@0.0.9
+
+##### Package: asynckit
+
+PackageName: asynckit
+SPDXID: SPDXRef-Package-npm-asynckit-8a3701f173c08a3b
+PackageVersion: 0.4.0
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/asynckit/-/asynckit-0.4.0.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:asynckit:asynckit:0.4.0:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/asynckit@0.4.0
+
+##### Package: axios
+
+PackageName: axios
+SPDXID: SPDXRef-Package-npm-axios-6c0c7ead995192f4
+PackageVersion: 0.27.2
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/axios/-/axios-0.27.2.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:axios:axios:0.27.2:*:*:*:*:node.js:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/axios@0.27.2
+
+##### Package: combined-stream
+
+PackageName: combined-stream
+SPDXID: SPDXRef-Package-npm-combined-stream-ecba06e036b6afed
+PackageVersion: 1.0.8
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/combined-stream/-/combined-stream-1.0.8.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:combined-stream:combined-stream:1.0.8:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:combined-stream:combined_stream:1.0.8:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:combined_stream:combined-stream:1.0.8:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:combined_stream:combined_stream:1.0.8:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:combined:combined-stream:1.0.8:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:combined:combined_stream:1.0.8:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/combined-stream@1.0.8
+
+##### Package: delayed-stream
+
+PackageName: delayed-stream
+SPDXID: SPDXRef-Package-npm-delayed-stream-cfbc726f0617aa9b
+PackageVersion: 1.0.0
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/delayed-stream/-/delayed-stream-1.0.0.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:delayed-stream:delayed-stream:1.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:delayed-stream:delayed_stream:1.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:delayed_stream:delayed-stream:1.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:delayed_stream:delayed_stream:1.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:delayed:delayed-stream:1.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:delayed:delayed_stream:1.0.0:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/delayed-stream@1.0.0
+
+##### Package: discord-api-types
+
+PackageName: discord-api-types
+SPDXID: SPDXRef-Package-npm-discord-api-types-d8ba0c18c7d34f6c
+PackageVersion: 0.38.60
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/discord-api-types/-/discord-api-types-0.38.60.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:discord-api-types:discord-api-types:0.38.60:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:discord-api-types:discord_api_types:0.38.60:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:discord_api_types:discord-api-types:0.38.60:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:discord_api_types:discord_api_types:0.38.60:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:discord-api:discord-api-types:0.38.60:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:discord-api:discord_api_types:0.38.60:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:discord_api:discord-api-types:0.38.60:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:discord_api:discord_api_types:0.38.60:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:discord:discord-api-types:0.38.60:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:discord:discord_api_types:0.38.60:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/discord-api-types@0.38.60
+
+##### Package: discord.js
+
+PackageName: discord.js
+SPDXID: SPDXRef-Package-npm-discord.js-51c60be5689b282b
+PackageVersion: 14.28.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/discord.js/-/discord.js-14.28.1.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: Apache-2.0
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:discord.js:discord.js:14.28.1:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/discord.js@14.28.1
+
+##### Package: fast-deep-equal
+
+PackageName: fast-deep-equal
+SPDXID: SPDXRef-Package-npm-fast-deep-equal-93046d72c3636dc7
+PackageVersion: 3.1.3
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/fast-deep-equal/-/fast-deep-equal-3.1.3.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:fast-deep-equal:fast-deep-equal:3.1.3:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:fast-deep-equal:fast_deep_equal:3.1.3:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:fast_deep_equal:fast-deep-equal:3.1.3:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:fast_deep_equal:fast_deep_equal:3.1.3:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:fast-deep:fast-deep-equal:3.1.3:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:fast-deep:fast_deep_equal:3.1.3:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:fast_deep:fast-deep-equal:3.1.3:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:fast_deep:fast_deep_equal:3.1.3:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:fast:fast-deep-equal:3.1.3:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:fast:fast_deep_equal:3.1.3:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/fast-deep-equal@3.1.3
+
+##### Package: follow-redirects
+
+PackageName: follow-redirects
+SPDXID: SPDXRef-Package-npm-follow-redirects-dc7623ae1813c8e8
+PackageVersion: 1.15.2
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/follow-redirects/-/follow-redirects-1.15.2.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:follow-redirects:follow_redirects:1.15.2:*:*:*:*:node.js:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/follow-redirects@1.15.2
+
+##### Package: form-data
+
+PackageName: form-data
+SPDXID: SPDXRef-Package-npm-form-data-d2b8e869b46ab834
+PackageVersion: 4.0.0
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/form-data/-/form-data-4.0.0.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:form-data:form-data:4.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:form-data:form_data:4.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:form_data:form-data:4.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:form_data:form_data:4.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:form:form-data:4.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:form:form_data:4.0.0:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/form-data@4.0.0
+
+##### Package: lodash
+
+PackageName: lodash
+SPDXID: SPDXRef-Package-npm-lodash-ac9c211256bf6980
+PackageVersion: 4.18.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/lodash/-/lodash-4.18.1.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:lodash:lodash:4.18.1:*:*:*:*:node.js:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/lodash@4.18.1
+
+##### Package: lodash.snakecase
+
+PackageName: lodash.snakecase
+SPDXID: SPDXRef-Package-npm-lodash.snakecase-4db93646a56c3897
+PackageVersion: 4.1.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/lodash.snakecase/-/lodash.snakecase-4.1.1.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:lodash.snakecase:lodash.snakecase:4.1.1:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/lodash.snakecase@4.1.1
+
+##### Package: magic-bytes.js
+
+PackageName: magic-bytes.js
+SPDXID: SPDXRef-Package-npm-magic-bytes.js-6b0e6bde05c0e409
+PackageVersion: 1.13.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/magic-bytes.js/-/magic-bytes.js-1.13.1.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:magic-bytes.js:magic-bytes.js:1.13.1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:magic-bytes.js:magic_bytes.js:1.13.1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:magic_bytes.js:magic-bytes.js:1.13.1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:magic_bytes.js:magic_bytes.js:1.13.1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:magic:magic-bytes.js:1.13.1:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:magic:magic_bytes.js:1.13.1:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/magic-bytes.js@1.13.1
+
+##### Package: memebot_discord
+
+PackageName: memebot_discord
+SPDXID: SPDXRef-Package-npm-memebot-discord-9b0ab479d5d2cef2
+PackageVersion: 2.0.0
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: NOASSERTION
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:memebot-discord:memebot-discord:2.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:memebot-discord:memebot_discord:2.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:memebot_discord:memebot-discord:2.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:memebot_discord:memebot_discord:2.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:memebot:memebot-discord:2.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:memebot:memebot_discord:2.0.0:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/memebot_discord@2.0.0
+
+##### Package: mime-db
+
+PackageName: mime-db
+SPDXID: SPDXRef-Package-npm-mime-db-9048a6e7fca67080
+PackageVersion: 1.52.0
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/mime-db/-/mime-db-1.52.0.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:mime-db:mime-db:1.52.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:mime-db:mime_db:1.52.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:mime_db:mime-db:1.52.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:mime_db:mime_db:1.52.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:mime:mime-db:1.52.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:mime:mime_db:1.52.0:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/mime-db@1.52.0
+
+##### Package: mime-types
+
+PackageName: mime-types
+SPDXID: SPDXRef-Package-npm-mime-types-1c9ad1eb64c00f9b
+PackageVersion: 2.1.35
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/mime-types/-/mime-types-2.1.35.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:mime-types:mime-types:2.1.35:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:mime-types:mime_types:2.1.35:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:mime_types:mime-types:2.1.35:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:mime_types:mime_types:2.1.35:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:mime:mime-types:2.1.35:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:mime:mime_types:2.1.35:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/mime-types@2.1.35
+
+##### Package: ts-mixer
+
+PackageName: ts-mixer
+SPDXID: SPDXRef-Package-npm-ts-mixer-682c56e24c314162
+PackageVersion: 6.0.4
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/ts-mixer/-/ts-mixer-6.0.4.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:ts-mixer:ts-mixer:6.0.4:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:ts-mixer:ts_mixer:6.0.4:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:ts_mixer:ts-mixer:6.0.4:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:ts_mixer:ts_mixer:6.0.4:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:ts:ts-mixer:6.0.4:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:ts:ts_mixer:6.0.4:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/ts-mixer@6.0.4
+
+##### Package: tslib
+
+PackageName: tslib
+SPDXID: SPDXRef-Package-npm-tslib-09a29a4a1a5421ec
+PackageVersion: 2.9.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: 0BSD
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:tslib:tslib:2.9.1:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/tslib@2.9.1
+
+##### Package: undici
+
+PackageName: undici
+SPDXID: SPDXRef-Package-npm-undici-588e995bec8ac172
+PackageVersion: 6.29.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/undici/-/undici-6.29.1.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:nodejs:undici:6.29.1:*:*:*:*:node.js:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/undici@6.29.1
+
+##### Package: undici-types
+
+PackageName: undici-types
+SPDXID: SPDXRef-Package-npm-undici-types-5c64f4560bed7ddd
+PackageVersion: 8.9.0
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/undici-types/-/undici-types-8.9.0.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:undici-types:undici-types:8.9.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:undici-types:undici_types:8.9.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:undici_types:undici-types:8.9.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:undici_types:undici_types:8.9.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:undici:undici-types:8.9.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:undici:undici_types:8.9.0:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/undici-types@8.9.0
+
+##### Package: ws
+
+PackageName: ws
+SPDXID: SPDXRef-Package-npm-ws-1ceb905dff05e71d
+PackageVersion: 8.23.1
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/ws/-/ws-8.23.1.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:ws_project:ws:8.23.1:*:*:*:*:node.js:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/ws@8.23.1
+
+##### Relationships
+
+Relationship: SPDXRef-Package-npm-tslib-09a29a4a1a5421ec DEPENDENCY_OF SPDXRef-Package-npm--discordjs-rest-12a33521beaba67b
+Relationship: SPDXRef-Package-npm-tslib-09a29a4a1a5421ec DEPENDENCY_OF SPDXRef-Package-npm--discordjs-ws-42931fb60fc7a612
+Relationship: SPDXRef-Package-npm-tslib-09a29a4a1a5421ec DEPENDENCY_OF SPDXRef-Package-npm-discord.js-51c60be5689b282b
+Relationship: SPDXRef-Package-npm-tslib-09a29a4a1a5421ec DEPENDENCY_OF SPDXRef-Package-npm--discordjs-builders-aa8ea92bfef157a4
+Relationship: SPDXRef-Package-npm--discordjs-formatters-1267c2cb8b7497a4 DEPENDENCY_OF SPDXRef-Package-npm-discord.js-51c60be5689b282b
+Relationship: SPDXRef-Package-npm--discordjs-formatters-1267c2cb8b7497a4 DEPENDENCY_OF SPDXRef-Package-npm--discordjs-builders-aa8ea92bfef157a4
+Relationship: SPDXRef-Package-npm--discordjs-rest-12a33521beaba67b DEPENDENCY_OF SPDXRef-Package-npm--discordjs-ws-42931fb60fc7a612
+Relationship: SPDXRef-Package-npm--discordjs-rest-12a33521beaba67b DEPENDENCY_OF SPDXRef-Package-npm-discord.js-51c60be5689b282b
+Relationship: SPDXRef-Package-npm--discordjs-util-1727d9ba3b75ef02 DEPENDENCY_OF SPDXRef-Package-npm--discordjs-rest-12a33521beaba67b
+Relationship: SPDXRef-Package-npm--discordjs-util-1727d9ba3b75ef02 DEPENDENCY_OF SPDXRef-Package-npm--discordjs-ws-42931fb60fc7a612
+Relationship: SPDXRef-Package-npm--discordjs-util-1727d9ba3b75ef02 DEPENDENCY_OF SPDXRef-Package-npm-discord.js-51c60be5689b282b
+Relationship: SPDXRef-Package-npm--discordjs-util-1727d9ba3b75ef02 DEPENDENCY_OF SPDXRef-Package-npm--discordjs-builders-aa8ea92bfef157a4
+Relationship: SPDXRef-Package-npm-mime-types-1c9ad1eb64c00f9b DEPENDENCY_OF SPDXRef-Package-npm-form-data-d2b8e869b46ab834
+Relationship: SPDXRef-Package-npm-ws-1ceb905dff05e71d DEPENDENCY_OF SPDXRef-Package-npm--discordjs-ws-42931fb60fc7a612
+Relationship: SPDXRef-Package-npm--types-ws-213cb11a354cb178 DEPENDENCY_OF SPDXRef-Package-npm--discordjs-ws-42931fb60fc7a612
+Relationship: SPDXRef-Package-npm--discordjs-collection-21f833234ea25212 DEPENDENCY_OF SPDXRef-Package-npm--discordjs-rest-12a33521beaba67b
+Relationship: SPDXRef-Package-npm--discordjs-collection-21f833234ea25212 DEPENDENCY_OF SPDXRef-Package-npm--discordjs-ws-42931fb60fc7a612
+Relationship: SPDXRef-Package-npm--discordjs-collection-21f833234ea25212 DEPENDENCY_OF SPDXRef-Package-npm-discord.js-51c60be5689b282b
+Relationship: SPDXRef-Package-npm--discordjs-ws-42931fb60fc7a612 DEPENDENCY_OF SPDXRef-Package-npm-discord.js-51c60be5689b282b
+Relationship: SPDXRef-Package-npm--discordjs-collection-47493fe9900a54ce DEPENDENCY_OF SPDXRef-Package-npm--discordjs-rest-12a33521beaba67b
+Relationship: SPDXRef-Package-npm--discordjs-collection-47493fe9900a54ce DEPENDENCY_OF SPDXRef-Package-npm--discordjs-ws-42931fb60fc7a612
+Relationship: SPDXRef-Package-npm--discordjs-collection-47493fe9900a54ce DEPENDENCY_OF SPDXRef-Package-npm-discord.js-51c60be5689b282b
+Relationship: SPDXRef-Package-npm--types-node-4a64aa61e4fe6bdb DEPENDENCY_OF SPDXRef-Package-npm--types-ws-213cb11a354cb178
+Relationship: SPDXRef-Package-npm--vladfrangu-async-event-emitter-4d7a13f2725a7901 DEPENDENCY_OF SPDXRef-Package-npm--discordjs-rest-12a33521beaba67b
+Relationship: SPDXRef-Package-npm--vladfrangu-async-event-emitter-4d7a13f2725a7901 DEPENDENCY_OF SPDXRef-Package-npm--discordjs-ws-42931fb60fc7a612
+Relationship: SPDXRef-Package-npm-lodash.snakecase-4db93646a56c3897 DEPENDENCY_OF SPDXRef-Package-npm-discord.js-51c60be5689b282b
+Relationship: SPDXRef-Package-npm-discord.js-51c60be5689b282b DEPENDENCY_OF SPDXRef-Package-npm-memebot-discord-9b0ab479d5d2cef2
+Relationship: SPDXRef-Package-npm--sapphire-shapeshift-5848028c1c19de3e DEPENDENCY_OF SPDXRef-Package-npm--discordjs-builders-aa8ea92bfef157a4
+Relationship: SPDXRef-Package-npm-undici-588e995bec8ac172 DEPENDENCY_OF SPDXRef-Package-npm--discordjs-rest-12a33521beaba67b
+Relationship: SPDXRef-Package-npm-undici-588e995bec8ac172 DEPENDENCY_OF SPDXRef-Package-npm-discord.js-51c60be5689b282b
+Relationship: SPDXRef-Package-npm-undici-types-5c64f4560bed7ddd DEPENDENCY_OF SPDXRef-Package-npm--types-node-4a64aa61e4fe6bdb
+Relationship: SPDXRef-Package-npm-ts-mixer-682c56e24c314162 DEPENDENCY_OF SPDXRef-Package-npm--discordjs-builders-aa8ea92bfef157a4
+Relationship: SPDXRef-Package-npm-magic-bytes.js-6b0e6bde05c0e409 DEPENDENCY_OF SPDXRef-Package-npm--discordjs-rest-12a33521beaba67b
+Relationship: SPDXRef-Package-npm-magic-bytes.js-6b0e6bde05c0e409 DEPENDENCY_OF SPDXRef-Package-npm-discord.js-51c60be5689b282b
+Relationship: SPDXRef-Package-npm-axios-6c0c7ead995192f4 DEPENDENCY_OF SPDXRef-Package-npm-memebot-discord-9b0ab479d5d2cef2
+Relationship: SPDXRef-Package-npm-ascii-table-80d2cc80041d86ec DEPENDENCY_OF SPDXRef-Package-npm-memebot-discord-9b0ab479d5d2cef2
+Relationship: SPDXRef-Package-npm-asynckit-8a3701f173c08a3b DEPENDENCY_OF SPDXRef-Package-npm-form-data-d2b8e869b46ab834
+Relationship: SPDXRef-Package-npm--sapphire-snowflake-8de28c29f94d606f DEPENDENCY_OF SPDXRef-Package-npm--discordjs-rest-12a33521beaba67b
+Relationship: SPDXRef-Package-npm--sapphire-snowflake-8de28c29f94d606f DEPENDENCY_OF SPDXRef-Package-npm-discord.js-51c60be5689b282b
+Relationship: SPDXRef-Package-npm-mime-db-9048a6e7fca67080 DEPENDENCY_OF SPDXRef-Package-npm-mime-types-1c9ad1eb64c00f9b
+Relationship: SPDXRef-Package-npm-fast-deep-equal-93046d72c3636dc7 DEPENDENCY_OF SPDXRef-Package-npm-discord.js-51c60be5689b282b
+Relationship: SPDXRef-Package-npm-fast-deep-equal-93046d72c3636dc7 DEPENDENCY_OF SPDXRef-Package-npm--sapphire-shapeshift-5848028c1c19de3e
+Relationship: SPDXRef-Package-npm-fast-deep-equal-93046d72c3636dc7 DEPENDENCY_OF SPDXRef-Package-npm--discordjs-builders-aa8ea92bfef157a4
+Relationship: SPDXRef-Package-npm--discordjs-builders-aa8ea92bfef157a4 DEPENDENCY_OF SPDXRef-Package-npm-discord.js-51c60be5689b282b
+Relationship: SPDXRef-Package-npm-lodash-ac9c211256bf6980 DEPENDENCY_OF SPDXRef-Package-npm--sapphire-shapeshift-5848028c1c19de3e
+Relationship: SPDXRef-Package-npm-delayed-stream-cfbc726f0617aa9b DEPENDENCY_OF SPDXRef-Package-npm-combined-stream-ecba06e036b6afed
+Relationship: SPDXRef-Package-npm-form-data-d2b8e869b46ab834 DEPENDENCY_OF SPDXRef-Package-npm-axios-6c0c7ead995192f4
+Relationship: SPDXRef-Package-npm--sapphire-async-queue-d47be54cf1e7c90e DEPENDENCY_OF SPDXRef-Package-npm--discordjs-rest-12a33521beaba67b
+Relationship: SPDXRef-Package-npm--sapphire-async-queue-d47be54cf1e7c90e DEPENDENCY_OF SPDXRef-Package-npm--discordjs-ws-42931fb60fc7a612
+Relationship: SPDXRef-Package-npm-discord-api-types-d8ba0c18c7d34f6c DEPENDENCY_OF SPDXRef-Package-npm--discordjs-formatters-1267c2cb8b7497a4
+Relationship: SPDXRef-Package-npm-discord-api-types-d8ba0c18c7d34f6c DEPENDENCY_OF SPDXRef-Package-npm--discordjs-rest-12a33521beaba67b
+Relationship: SPDXRef-Package-npm-discord-api-types-d8ba0c18c7d34f6c DEPENDENCY_OF SPDXRef-Package-npm--discordjs-util-1727d9ba3b75ef02
+Relationship: SPDXRef-Package-npm-discord-api-types-d8ba0c18c7d34f6c DEPENDENCY_OF SPDXRef-Package-npm--discordjs-ws-42931fb60fc7a612
+Relationship: SPDXRef-Package-npm-discord-api-types-d8ba0c18c7d34f6c DEPENDENCY_OF SPDXRef-Package-npm-discord.js-51c60be5689b282b
+Relationship: SPDXRef-Package-npm-discord-api-types-d8ba0c18c7d34f6c DEPENDENCY_OF SPDXRef-Package-npm--discordjs-builders-aa8ea92bfef157a4
+Relationship: SPDXRef-Package-npm-follow-redirects-dc7623ae1813c8e8 DEPENDENCY_OF SPDXRef-Package-npm-axios-6c0c7ead995192f4
+Relationship: SPDXRef-Package-npm-combined-stream-ecba06e036b6afed DEPENDENCY_OF SPDXRef-Package-npm-form-data-d2b8e869b46ab834
+Relationship: SPDXRef-Package-github-action-actions-setup-node-0655ed1d97886acf OTHER SPDXRef-File-.github-workflows-ci.yml-7561d461b00ff11d
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-tslib-09a29a4a1a5421ec OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm--discordjs-formatters-1267c2cb8b7497a4 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm--discordjs-rest-12a33521beaba67b OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm--discordjs-util-1727d9ba3b75ef02 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-mime-types-1c9ad1eb64c00f9b OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-ws-1ceb905dff05e71d OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm--types-ws-213cb11a354cb178 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm--discordjs-collection-21f833234ea25212 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm--discordjs-ws-42931fb60fc7a612 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm--discordjs-collection-47493fe9900a54ce OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm--types-node-4a64aa61e4fe6bdb OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm--vladfrangu-async-event-emitter-4d7a13f2725a7901 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-lodash.snakecase-4db93646a56c3897 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-discord.js-51c60be5689b282b OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm--sapphire-shapeshift-5848028c1c19de3e OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-undici-588e995bec8ac172 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-undici-types-5c64f4560bed7ddd OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-ts-mixer-682c56e24c314162 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-magic-bytes.js-6b0e6bde05c0e409 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-axios-6c0c7ead995192f4 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-github-action-actions-checkout-6c6b4648c07f7f27 OTHER SPDXRef-File-.github-workflows-build-and-deploy.yml-8655c0f19474fdc2
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-ascii-table-80d2cc80041d86ec OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-asynckit-8a3701f173c08a3b OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm--sapphire-snowflake-8de28c29f94d606f OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-mime-db-9048a6e7fca67080 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-fast-deep-equal-93046d72c3636dc7 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-memebot-discord-9b0ab479d5d2cef2 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm--discordjs-builders-aa8ea92bfef157a4 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-lodash-ac9c211256bf6980 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-delayed-stream-cfbc726f0617aa9b OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-form-data-d2b8e869b46ab834 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm--sapphire-async-queue-d47be54cf1e7c90e OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-github-action-docker-login-action-d70a6af7ffbe2f77 OTHER SPDXRef-File-.github-workflows-build-and-deploy.yml-8655c0f19474fdc2
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-discord-api-types-d8ba0c18c7d34f6c OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-follow-redirects-dc7623ae1813c8e8 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-github-action-docker-build-push-action-e52fdfd5bbbba453 OTHER SPDXRef-File-.github-workflows-build-and-deploy.yml-8655c0f19474fdc2
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-combined-stream-ecba06e036b6afed OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-github-action-docker-setup-buildx-action-ee21302d2ce44afc OTHER SPDXRef-File-.github-workflows-build-and-deploy.yml-8655c0f19474fdc2
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-github-action-actions-checkout-fa2e67b8c20f75f3 OTHER SPDXRef-File-.github-workflows-ci.yml-7561d461b00ff11d
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm--discordjs-builders-aa8ea92bfef157a4
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm--discordjs-collection-21f833234ea25212
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm--discordjs-collection-47493fe9900a54ce
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm--discordjs-formatters-1267c2cb8b7497a4
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm--discordjs-rest-12a33521beaba67b
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm--discordjs-util-1727d9ba3b75ef02
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm--discordjs-ws-42931fb60fc7a612
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm--sapphire-async-queue-d47be54cf1e7c90e
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm--sapphire-shapeshift-5848028c1c19de3e
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm--sapphire-snowflake-8de28c29f94d606f
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm--types-node-4a64aa61e4fe6bdb
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm--types-ws-213cb11a354cb178
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm--vladfrangu-async-event-emitter-4d7a13f2725a7901
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-github-action-actions-checkout-6c6b4648c07f7f27
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-github-action-actions-checkout-fa2e67b8c20f75f3
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-github-action-actions-setup-node-0655ed1d97886acf
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-ascii-table-80d2cc80041d86ec
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-asynckit-8a3701f173c08a3b
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-axios-6c0c7ead995192f4
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-combined-stream-ecba06e036b6afed
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-delayed-stream-cfbc726f0617aa9b
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-discord-api-types-d8ba0c18c7d34f6c
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-discord.js-51c60be5689b282b
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-github-action-docker-build-push-action-e52fdfd5bbbba453
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-github-action-docker-login-action-d70a6af7ffbe2f77
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-github-action-docker-setup-buildx-action-ee21302d2ce44afc
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-fast-deep-equal-93046d72c3636dc7
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-follow-redirects-dc7623ae1813c8e8
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-form-data-d2b8e869b46ab834
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-lodash-ac9c211256bf6980
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-lodash.snakecase-4db93646a56c3897
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-magic-bytes.js-6b0e6bde05c0e409
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-memebot-discord-9b0ab479d5d2cef2
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-mime-db-9048a6e7fca67080
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-mime-types-1c9ad1eb64c00f9b
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-ts-mixer-682c56e24c314162
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-tslib-09a29a4a1a5421ec
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-undici-588e995bec8ac172
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-undici-types-5c64f4560bed7ddd
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-Package-npm-ws-1ceb905dff05e71d
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-File-.github-workflows-build-and-deploy.yml-8655c0f19474fdc2
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-File-.github-workflows-ci.yml-7561d461b00ff11d
+Relationship: SPDXRef-DocumentRoot-Directory-memebot-discord CONTAINS SPDXRef-File-package-lock.json-fd71c2238fc07657
+Relationship: SPDXRef-DOCUMENT DESCRIBES SPDXRef-DocumentRoot-Directory-memebot-discord
+
