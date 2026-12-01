@@ -3,7 +3,8 @@ import { HandRank } from './handRank.js';
 
 const HAND_SIZE = 5;
 const MAX_DISCARD = 3;   // standard draw-poker house rule: swap up to 3 cards
-const MAX_PLAYERS = 6;   // 6 * (5 dealt + 3 drawn) = 48 cards, fits in one 52-card deck
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = 6; // 6 * (5 dealt + 3 drawn) = 48 cards, fits in one 52-card deck
 const MAX_TRIES = 3;     // bad inputs before we auto check/fold for the player
 
 /**
@@ -250,8 +251,8 @@ function shuffledDeck() {
 }
 
 function validate(players, o) {
-    if (!Array.isArray(players) || players.length < 2 || players.length > MAX_PLAYERS) {
-        throw new RangeError(`need 2 to ${MAX_PLAYERS} players`);
+    if (!Array.isArray(players) || players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) {
+        throw new RangeError(`need ${MIN_PLAYERS} to ${MAX_PLAYERS} players`);
     }
     if (new Set(players.map(p => p.id)).size !== players.length) throw new Error('duplicate player id');
     for (const p of players) {

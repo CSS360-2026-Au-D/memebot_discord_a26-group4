@@ -1,32 +1,28 @@
 {
-<<<<<<< HEAD
-  "users": [],
-  "last_reset": "2026-11-27T23:02:59.126Z",
-  "last_online": "2026-11-27T23:33:30.142Z"
-=======
   "users": [
     {
       "user_id": "429692050053660674",
       "dailyCheckin": true,
-      "coins": 10
+      "coins": 1035,
+      "losses": 2,
+      "wins": 2
     },
     {
       "user_id": "948745929471705118",
       "dailyCheckin": false,
-      "coins": 10
+      "coins": 1000
     },
     {
       "user_id": "1041083326338957343",
       "dailyCheckin": false,
-      "coins": 10
+      "coins": 1000
     },
     {
       "user_id": "205888003594256384",
       "dailyCheckin": false,
-      "coins": 10
+      "coins": 1000
     }
   ],
-  "last_reset": "2026-11-17T08:00:00.000Z",
-  "last_online": "2026-11-18T00:32:55.791Z"
->>>>>>> 7442f599dd1ded08f7539994204676d6dbac96c8
+  "last_reset": "2026-11-30T08:00:00.000Z",
+  "last_online": "2026-12-01T04:57:32.101Z"
 }
