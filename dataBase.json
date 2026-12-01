@@ -2,10 +2,10 @@
   "users": [
     {
       "user_id": "429692050053660674",
-      "dailyCheckin": false,
-      "coins": 1025,
+      "dailyCheckin": true,
+      "coins": 1035,
       "losses": 2,
-      "wins": 1
+      "wins": 2
     },
     {
       "user_id": "948745929471705118",
@@ -24,5 +24,5 @@
     }
   ],
   "last_reset": "2026-11-30T08:00:00.000Z",
-  "last_online": "2026-12-01T03:47:38.443Z"
+  "last_online": "2026-12-01T04:57:32.101Z"
 }
