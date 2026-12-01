@@ -11,7 +11,7 @@ Built for CSS 360 by the Gracious Badgers group.
 - **Badger Den lobby**: `/badger-den` opens a lobby where you create a private room or join a friend's room with a password.
 - **Private rooms**: each room is its own channel that only its players and the bot can see. Rooms close themselves after 30 minutes of inactivity.
 - **Poker (five-card draw)**: 2 to 6 players, blinds, two betting rounds and a draw. You see your cards privately and play with buttons. If you're alone in a room, you play against the house bot.
-- **Blackjack**: play against the dealer with `/blackjack` or `!blackjack`.
+- **Blackjack**: run `/blackjack` (or type `join`) to sit at the table, then `start` to deal. Bet at least 10 coins and type `hit`, `stand` or `split`. Several players can share a table.
 - **Coins and daily check-ins**: post in the check-in channel to earn 10 coins at the next daily reset. Poker winnings and losses, plus wins/losses, are saved.
 
 ## How to play Poker
@@ -30,8 +30,10 @@ Everyone needs coins to play. New players start with 0, so check in first.
 | Command | What it does |
 |---|---|
 | `/badger-den` | Opens the Badger Den lobby (create or join a private room) |
-| `/blackjack` or `!blackjack` | Starts a game of Blackjack |
-| `!checkusers` | Lists players in the database with their coins, W/L and check-in status |
+| `/blackjack` or `join` | Joins the blackjack table |
+| `start` | Deals a blackjack hand for everyone at the table |
+| `hit` / `stand` / `split` | Your move on your blackjack turn (typed in chat) |
+| `!checkusers` | Lists players in the database with their coins, W/L and check-in status (server-admin only) |
 
 ## Tech Stack
 
@@ -132,16 +134,19 @@ Run both before opening a pull request. CI runs `npm ci`, ESLint, the tests and 
 src/
   app.js                  creates the Discord client and loads events
   slashCommands.js        registers slash commands for GUILD_ID
-  events/                 one file per Discord event handler
+    events/                 one file per Discord event handler
     lobby.js              /badger-den lobby panel
     rooms.js              create / join / close rooms, start games
-    blackjack.js          !blackjack game
-    blackjackSlash.js     /blackjack (runs !blackjack)
+    blackjack2.js         blackjack chat commands (join, start)
+    blackjackSlash.js     /blackjack (joins the table)
     messageCreate.js      ! text commands (!checkusers, ...)
     guildMemberAdd.js     welcome message, adds new members to the database
     ready.js              startup: check-ins and daily reset schedule
   games/
+    blackjack/
+      blackjack2.js       blackjack rules, betting and payouts
     cards/                Card and Deck classes shared by card games
+    player.js             Player class used by blackjack
     poker/
       poker.js            poker rules engine (betting, draw, side pots)
       handRank.js         ranks and compares poker hands
