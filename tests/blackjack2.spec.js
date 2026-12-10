@@ -1,13 +1,22 @@
 import { expect } from 'chai';
+import { promises as fs } from 'fs';
+import os from 'os';
+import nodePath from 'path';
 import {
   table,
   dealer,
+  handleJoin,
+  promptBets,
   dealInitialCards,
   endGame,
   playPlayerTurns,
+  settleAndDisplayResults,
+  rigBlackjack,
+  clearBlackjackRig,
 } from '../src/games/blackjack/blackjack2.js';
 import { Player } from '../src/games/player.js';
 import { Card } from '../src/games/cards/Card.js';
+import { loadDB, updateDB } from '../src/helpers/manDataBase.js';
 
 function createMockChannel(responses = []) {
   const sentMessages = [];
@@ -44,18 +53,57 @@ function createMockChannel(responses = []) {
   };
 }
 
-describe('blackjack2 embed events', () => {
-  beforeEach(() => {
+function createMockMessage({ id = 'player-1', username = 'PlayerOne', content = 'join' } = {}) {
+  const replies = [];
+  return {
+    author: { id, username, bot: false },
+    content,
+    replies,
+    reply: async (text) => {
+      replies.push(text);
+      return text;
+    },
+  };
+}
+
+function getAllEmbedDescriptions(channel) {
+  return channel.sentMessages.flatMap((msg) => [
+    msg.payload.embeds[0].data.description,
+    ...msg.edits.map((e) => e.embeds[0].data.description),
+  ]);
+}
+
+function useIsolatedBlackjackEnv(defaultUsers = []) {
+  const originalDir = process.cwd();
+  let tempDir;
+
+  beforeEach(async () => {
+    tempDir = await fs.mkdtemp(nodePath.join(os.tmpdir(), 'memebot-bj2-'));
+    process.chdir(tempDir);
+    if (defaultUsers.length > 0) {
+      await updateDB({ users: defaultUsers });
+    }
+    clearBlackjackRig();
     table.players = [];
     dealer.hand = [];
     dealer.score = 0;
   });
 
   afterEach(async () => {
+    clearBlackjackRig();
     table.players = [];
     dealer.hand = [];
     dealer.score = 0;
+    process.chdir(originalDir);
+    await fs.rm(tempDir, { recursive: true, force: true });
   });
+}
+
+describe('blackjack2 embed events', () => {
+  useIsolatedBlackjackEnv([
+    { user_id: 'player-1', dailyCheckin: false, coins: 100 },
+    { user_id: 'player-2', dailyCheckin: false, coins: 100 },
+  ]);
 
   it('sends an embed when dealing to an empty table', async () => {
     const channel = createMockChannel();
@@ -188,5 +236,330 @@ describe('blackjack2 embed events', () => {
     await endGame(channel);
     const finalEmbed = gameMsg.payload.embeds[0].data;
     expect(finalEmbed.description).to.not.include('**Current Turn**');
+  });
+});
+
+describe('blackjack2 hard credit checks', () => {
+  useIsolatedBlackjackEnv();
+
+  it('rejects join when the user is missing from the database (0 coins)', async () => {
+    await updateDB({ users: [] });
+    const msg = createMockMessage({ id: 'broke-user', username: 'BrokeUser', content: 'join' });
+
+    const joined = await handleJoin(msg);
+
+    expect(joined).to.equal(false);
+    expect(table.players).to.have.lengthOf(0);
+    expect(msg.replies).to.have.lengthOf(1);
+    expect(msg.replies[0]).to.include('below the minimum bet');
+  });
+
+  it('rejects join when the user has fewer coins than MIN_BET', async () => {
+    await updateDB({
+      users: [{ user_id: 'player-1', dailyCheckin: false, coins: 9 }],
+    });
+    const msg = createMockMessage({ id: 'player-1', username: 'PlayerOne', content: 'join' });
+
+    const joined = await handleJoin(msg);
+
+    expect(joined).to.equal(false);
+    expect(table.players).to.have.lengthOf(0);
+    expect(msg.replies[0]).to.include('9 credits');
+    expect(msg.replies[0]).to.include('minimum bet of 10');
+  });
+
+  it('allows join when the user has at least MIN_BET coins', async () => {
+    await updateDB({
+      users: [{ user_id: 'player-1', dailyCheckin: false, coins: 10 }],
+    });
+    const msg = createMockMessage({ id: 'player-1', username: 'PlayerOne', content: 'join' });
+
+    const joined = await handleJoin(msg);
+
+    expect(joined).to.equal(true);
+    expect(table.players).to.have.lengthOf(1);
+    expect(table.players[0].tokens).to.equal(10);
+    expect(msg.replies[0]).to.equal('PlayerOne joined the table.');
+  });
+
+  it('rejects bets exceeding player coins and accepts a valid subsequent bet', async () => {
+    await updateDB({
+      users: [{ user_id: 'player-1', dailyCheckin: false, coins: 25 }],
+    });
+    const player = new Player('player-1');
+    table.players.push(player);
+
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: '50' },
+      { authorId: 'player-1', content: '20' },
+    ]);
+
+    await promptBets(channel);
+
+    expect(player.bet).to.equal(20);
+    expect(player.tokens).to.equal(5);
+    const db = await loadDB();
+    expect(db.users.find((u) => u.user_id === 'player-1').coins).to.equal(5);
+
+    const descriptions = getAllEmbedDescriptions(channel).join('\n');
+    expect(descriptions).to.include('50 credits exceeds your balance of 25 credits');
+    expect(descriptions).to.include('placed a bet of 20 credits');
+
+    await endGame(channel);
+  });
+
+  it('rejects invalid, sub-minimum, and over-balance bets and removes the player without charging coins', async () => {
+    await updateDB({
+      users: [{ user_id: 'player-1', dailyCheckin: false, coins: 50 }],
+    });
+    const player = new Player('player-1');
+    table.players.push(player);
+
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: '5' },
+      { authorId: 'player-1', content: 'not-a-number' },
+      { authorId: 'player-1', content: '100' },
+    ]);
+
+    await dealInitialCards(channel);
+
+    expect(table.players).to.have.lengthOf(0);
+    expect(player.bet).to.equal(0);
+    expect(player.hand).to.have.lengthOf(0);
+    expect(dealer.hand).to.have.lengthOf(0);
+
+    const db = await loadDB();
+    expect(db.users.find((u) => u.user_id === 'player-1').coins).to.equal(50);
+
+    const descriptions = getAllEmbedDescriptions(channel).join('\n');
+    expect(descriptions).to.include('bet must be a whole number of at least 10 credits');
+    expect(descriptions).to.include('100 credits exceeds your balance of 50 credits');
+    expect(descriptions).to.include('failed to place a valid bet and was removed from the round');
+  });
+
+  it('removes a player whose DB balance dropped below MIN_BET before betting starts', async () => {
+    await updateDB({
+      users: [{ user_id: 'player-1', dailyCheckin: false, coins: 50 }],
+    });
+    await handleJoin(createMockMessage({ id: 'player-1', username: 'PlayerOne', content: 'join' }));
+    expect(table.players).to.have.lengthOf(1);
+
+    await updateDB({
+      users: [{ user_id: 'player-1', dailyCheckin: false, coins: 5 }],
+    });
+    const channel = createMockChannel([{ authorId: 'player-1', content: '10' }]);
+
+    await dealInitialCards(channel);
+
+    expect(table.players).to.have.lengthOf(0);
+    expect(dealer.hand).to.have.lengthOf(0);
+    const db = await loadDB();
+    expect(db.users.find((u) => u.user_id === 'player-1').coins).to.equal(5);
+    const descriptions = getAllEmbedDescriptions(channel).join('\n');
+    expect(descriptions).to.include('does not have enough credits (5) for the minimum bet of 10');
+  });
+
+  it('rejects split when the player lacks enough remaining coins to match the bet', async () => {
+    await updateDB({
+      users: [{ user_id: 'player-1', dailyCheckin: false, coins: 15 }],
+    });
+    const player = new Player('player-1');
+    player.bet = 20;
+    player.hand = [new Card(8, 'hearts'), new Card(8, 'spades')];
+    player.score = 16;
+    table.players.push(player);
+
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: 'split' },
+      { authorId: 'player-1', content: 'stand' },
+    ]);
+
+    await playPlayerTurns(channel);
+
+    expect(player.splitHands).to.have.lengthOf(1);
+    expect(player.tokens).to.equal(15);
+    const db = await loadDB();
+    expect(db.users.find((u) => u.user_id === 'player-1').coins).to.equal(15);
+    const descriptions = getAllEmbedDescriptions(channel).join('\n');
+    expect(descriptions).to.include('does not have enough credits to split');
+
+    await endGame(channel);
+  });
+});
+
+describe('blackjack2 coin update behavior', () => {
+  useIsolatedBlackjackEnv();
+
+  async function setupAndJoin(userId, coins) {
+    await updateDB({
+      users: [{ user_id: userId, dailyCheckin: false, coins }],
+    });
+    const joined = await handleJoin(
+      createMockMessage({ id: userId, username: userId, content: 'join' })
+    );
+    expect(joined).to.equal(true);
+    return table.players[table.players.length - 1];
+  }
+
+  async function getDBCoins(userId) {
+    const db = await loadDB();
+    return db.users.find((u) => u.user_id === userId).coins;
+  }
+
+  it('deducts the placed bet from both player tokens and database immediately', async () => {
+    const player = await setupAndJoin('player-1', 100);
+    const channel = createMockChannel([{ authorId: 'player-1', content: '30' }]);
+
+    await promptBets(channel);
+
+    expect(player.bet).to.equal(30);
+    expect(player.tokens).to.equal(70);
+    expect(await getDBCoins('player-1')).to.equal(70);
+
+    await endGame(channel);
+  });
+
+  it('deducts bet on loss when dealer hits natural 21', async () => {
+    expect(rigBlackjack('dealer-natural-21').ok).to.equal(true);
+    const player = await setupAndJoin('player-1', 100);
+    const channel = createMockChannel([{ authorId: 'player-1', content: '25' }]);
+
+    await dealInitialCards(channel);
+
+    expect(player.tokens).to.equal(75);
+    expect(await getDBCoins('player-1')).to.equal(75);
+  });
+
+  it('deducts bet on loss when player busts', async () => {
+    expect(rigBlackjack('player-bust').ok).to.equal(true);
+    const player = await setupAndJoin('player-1', 100);
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: '30' },
+      { authorId: 'player-1', content: 'hit' },
+    ]);
+
+    await dealInitialCards(channel);
+
+    expect(player.tokens).to.equal(70);
+    expect(await getDBCoins('player-1')).to.equal(70);
+  });
+
+  it('deducts bet on loss when dealer beats player score', async () => {
+    expect(rigBlackjack('dealer-draws-on-16').ok).to.equal(true);
+    const player = await setupAndJoin('player-1', 100);
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: '20' },
+      { authorId: 'player-1', content: 'stand' },
+    ]);
+
+    await dealInitialCards(channel);
+
+    expect(player.tokens).to.equal(80);
+    expect(await getDBCoins('player-1')).to.equal(80);
+  });
+
+  it('awards net +bet (2x return of wager) on a regular win', async () => {
+    expect(rigBlackjack('dealer-bust').ok).to.equal(true);
+    const player = await setupAndJoin('player-1', 100);
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: '25' },
+      { authorId: 'player-1', content: 'stand' },
+    ]);
+
+    await dealInitialCards(channel);
+
+    expect(player.tokens).to.equal(125);
+    expect(await getDBCoins('player-1')).to.equal(125);
+  });
+
+  it('awards net +1.5x bet (2.5x return of wager) on a player natural 21', async () => {
+    expect(rigBlackjack('player-natural-21').ok).to.equal(true);
+    const player = await setupAndJoin('player-1', 100);
+    const channel = createMockChannel([{ authorId: 'player-1', content: '20' }]);
+
+    await dealInitialCards(channel);
+
+    expect(player.tokens).to.equal(130);
+    expect(await getDBCoins('player-1')).to.equal(130);
+  });
+
+  it('refunds the bet on a natural 21 push', async () => {
+    expect(rigBlackjack('natural-21-push').ok).to.equal(true);
+    const player = await setupAndJoin('player-1', 100);
+    const channel = createMockChannel([{ authorId: 'player-1', content: '40' }]);
+
+    await dealInitialCards(channel);
+
+    expect(player.tokens).to.equal(100);
+    expect(await getDBCoins('player-1')).to.equal(100);
+  });
+
+  it('refunds the bet on a regular push during settlement', async () => {
+    const player = await setupAndJoin('player-1', 100);
+    const channel = createMockChannel([{ authorId: 'player-1', content: '30' }]);
+
+    await promptBets(channel);
+    expect(await getDBCoins('player-1')).to.equal(70);
+
+    player.hand = [new Card(10, 'hearts'), new Card(7, 'spades')];
+    player.score = 17;
+    dealer.hand = [new Card(10, 'clubs'), new Card(7, 'diamonds')];
+    dealer.score = 17;
+
+    await settleAndDisplayResults(channel);
+
+    expect(player.tokens).to.equal(100);
+    expect(await getDBCoins('player-1')).to.equal(100);
+
+    await endGame(channel);
+  });
+
+  it('deducts the split bet and settles winning split hands accurately', async () => {
+    expect(rigBlackjack('split').ok).to.equal(true);
+    const player = await setupAndJoin('player-1', 100);
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: '20' },
+      { authorId: 'player-1', content: 'split' },
+      { authorId: 'player-1', content: 'stand' },
+      { authorId: 'player-1', content: 'stand' },
+    ]);
+
+    await dealInitialCards(channel);
+
+    expect(player.tokens).to.equal(140);
+    expect(await getDBCoins('player-1')).to.equal(140);
+  });
+
+  it('settles mixed split hand outcomes (one win, one loss) to net 0', async () => {
+    const player = await setupAndJoin('player-1', 100);
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: '20' },
+      { authorId: 'player-1', content: 'split' },
+      { authorId: 'player-1', content: 'stand' },
+      { authorId: 'player-1', content: 'stand' },
+    ]);
+
+    await promptBets(channel);
+    expect(await getDBCoins('player-1')).to.equal(80);
+
+    player.hand = [new Card(8, 'hearts'), new Card(8, 'spades')];
+    player.score = 16;
+    await playPlayerTurns(channel);
+    expect(await getDBCoins('player-1')).to.equal(60);
+
+    // Override split hand scores so Hand 1 beats dealer (19 > 18) and Hand 2 loses (17 < 18)
+    player.splitHands[0].cards = [new Card(10, 'hearts'), new Card(9, 'spades')];
+    player.splitHands[0].score = 19;
+    player.splitHands[1].cards = [new Card(10, 'clubs'), new Card(7, 'diamonds')];
+    player.splitHands[1].score = 17;
+    dealer.hand = [new Card(10, 'diamonds'), new Card(8, 'clubs')];
+    dealer.score = 18;
+
+    await settleAndDisplayResults(channel);
+
+    expect(player.tokens).to.equal(100);
+    expect(await getDBCoins('player-1')).to.equal(100);
+
+    await endGame(channel);
   });
 });
