@@ -1,7 +1,7 @@
 import { EmbedBuilder } from 'discord.js';
 import { Deck } from '../cards/Deck.js';
 import { Player } from '../player.js';
-import { loadDB, updateDB, createUser } from '../../helpers/manDataBase.js';
+import { loadDB, updateDB, createUser, recordGameResult } from '../../helpers/manDataBase.js';
 import {
   RIG_SCENARIOS,
   normalizeScenarioName,
@@ -680,6 +680,9 @@ export async function checkNatural21(channel) {
 
     const anyPlayerHas21 = table.players.some(isNatural21);
     if (!anyPlayerHas21) {
+      for (const player of table.players) {
+        await recordGameResult(player.username, 'loss');
+      }
       outcomes.push('Dealer wins! All players lose.');
     } else {
       for (const player of table.players) {
@@ -688,6 +691,7 @@ export async function checkNatural21(channel) {
           await applyTokenDelta(player, player.bet);
           outcomes.push(`${name} also has natural 21 — push!`);
         } else {
+          await recordGameResult(player.username, 'loss');
           outcomes.push(`${name} loses.`);
         }
       }
@@ -709,6 +713,7 @@ export async function checkNatural21(channel) {
     for (const winner of winners) {
       const payout = Math.floor(winner.bet * 2.5);
       await applyTokenDelta(winner, payout);
+      await recordGameResult(winner.username, 'win');
       winEvents.push(
         `${formatPlayerName(winner)} has natural 21 and wins ${payout} tokens! Removed from the table.`
       );
@@ -929,11 +934,13 @@ export async function settleAndDisplayResults(channel) {
 
       if (hand.score > 21) {
         losses += 1;
+        await recordGameResult(player.username, 'loss');
         lines.push(`${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Bust, loses.`);
       } else if (dealer.score > 21 || hand.score > dealer.score) {
         wins += 1;
         const payout = hand.bet * 2;
         await applyTokenDelta(player, payout);
+        await recordGameResult(player.username, 'win');
         lines.push(
           `${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Wins ${payout} tokens!`
         );
@@ -942,6 +949,7 @@ export async function settleAndDisplayResults(channel) {
         lines.push(`${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Push.`);
       } else {
         losses += 1;
+        await recordGameResult(player.username, 'loss');
         lines.push(`${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Loses.`);
       }
     }

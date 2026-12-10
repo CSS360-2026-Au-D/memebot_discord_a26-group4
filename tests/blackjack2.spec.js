@@ -563,3 +563,332 @@ describe('blackjack2 coin update behavior', () => {
     await endGame(channel);
   });
 });
+
+describe('blackjack2 win and loss database updates', () => {
+  useIsolatedBlackjackEnv();
+
+  async function seedAndJoinPlayers(userConfigs, topLevelExtra = {}) {
+    await updateDB({ users: userConfigs, ...topLevelExtra });
+    const joinedPlayers = [];
+    for (const cfg of userConfigs) {
+      const joined = await handleJoin(
+        createMockMessage({ id: cfg.user_id, username: cfg.user_id, content: 'join' })
+      );
+      expect(joined).to.equal(true);
+      joinedPlayers.push(table.players[table.players.length - 1]);
+    }
+    return joinedPlayers;
+  }
+
+  async function getDBUser(userId) {
+    const db = await loadDB();
+    return db.users.find((u) => u.user_id === userId);
+  }
+
+  async function runSplitSettlement({ hands, dealerCards, dealerScore, bet = 20 }) {
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: String(bet) },
+      { authorId: 'player-1', content: 'split' },
+      { authorId: 'player-1', content: 'stand' },
+      { authorId: 'player-1', content: 'stand' },
+    ]);
+
+    await promptBets(channel);
+    const player = table.players[0];
+    player.hand = [new Card(8, 'hearts'), new Card(8, 'spades')];
+    player.score = 16;
+    await playPlayerTurns(channel);
+
+    player.splitHands = hands.map((h) => ({
+      cards: h.cards,
+      score: h.score,
+      bet,
+    }));
+    dealer.hand = dealerCards;
+    dealer.score = dealerScore;
+
+    await settleAndDisplayResults(channel);
+    await endGame(channel);
+  }
+
+  it('records 1 win on a regular win and leaves losses untouched', async () => {
+    expect(rigBlackjack('dealer-bust').ok).to.equal(true);
+    await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 100 }]);
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: '25' },
+      { authorId: 'player-1', content: 'stand' },
+    ]);
+
+    await dealInitialCards(channel);
+
+    const user = await getDBUser('player-1');
+    expect(user.wins).to.equal(1);
+    expect(user.losses).to.equal(undefined);
+  });
+
+  it('records 1 loss when the player busts or loses to the dealer', async () => {
+    expect(rigBlackjack('player-bust').ok).to.equal(true);
+    await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 100 }]);
+    await dealInitialCards(
+      createMockChannel([
+        { authorId: 'player-1', content: '20' },
+        { authorId: 'player-1', content: 'hit' },
+      ])
+    );
+
+    let user = await getDBUser('player-1');
+    expect(user.losses).to.equal(1);
+    expect(user.wins).to.equal(undefined);
+
+    expect(rigBlackjack('dealer-draws-on-16').ok).to.equal(true);
+    await handleJoin(createMockMessage({ id: 'player-1', username: 'player-1', content: 'join' }));
+    await dealInitialCards(
+      createMockChannel([
+        { authorId: 'player-1', content: '20' },
+        { authorId: 'player-1', content: 'stand' },
+      ])
+    );
+
+    user = await getDBUser('player-1');
+    expect(user.losses).to.equal(2);
+    expect(user.wins).to.equal(undefined);
+  });
+
+  it('leaves wins and losses unchanged on a regular push', async () => {
+    await seedAndJoinPlayers([
+      { user_id: 'player-1', dailyCheckin: false, coins: 100, wins: 1, losses: 1 },
+    ]);
+    const channel = createMockChannel([{ authorId: 'player-1', content: '30' }]);
+
+    await promptBets(channel);
+    const player = table.players[0];
+    player.hand = [new Card(10, 'hearts'), new Card(7, 'spades')];
+    player.score = 17;
+    dealer.hand = [new Card(10, 'clubs'), new Card(7, 'diamonds')];
+    dealer.score = 17;
+
+    await settleAndDisplayResults(channel);
+    await endGame(channel);
+
+    const user = await getDBUser('player-1');
+    expect(user.wins).to.equal(1);
+    expect(user.losses).to.equal(1);
+  });
+
+  it('records 1 win on natural 21 without double-counting when another player continues', async () => {
+    expect(rigBlackjack('player-natural-21').ok).to.equal(true);
+    await seedAndJoinPlayers([
+      { user_id: 'player-1', dailyCheckin: false, coins: 100 },
+      { user_id: 'player-2', dailyCheckin: false, coins: 100 },
+    ]);
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: '20' },
+      { authorId: 'player-2', content: '20' },
+      { authorId: 'player-2', content: 'stand' },
+    ]);
+
+    await dealInitialCards(channel);
+
+    const user1 = await getDBUser('player-1');
+    const user2 = await getDBUser('player-2');
+    expect(user1.wins).to.equal(1);
+    expect(user1.losses).to.equal(undefined);
+    expect(user1.coins).to.equal(130);
+    expect(user2.wins).to.equal(1);
+    expect(user2.losses).to.equal(undefined);
+    expect(user2.coins).to.equal(120);
+  });
+
+  it('records a loss for every player when the dealer hits natural 21 and no player does', async () => {
+    expect(rigBlackjack('dealer-natural-21').ok).to.equal(true);
+    await seedAndJoinPlayers([
+      { user_id: 'player-1', dailyCheckin: false, coins: 100 },
+      { user_id: 'player-2', dailyCheckin: false, coins: 100 },
+    ]);
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: '20' },
+      { authorId: 'player-2', content: '20' },
+    ]);
+
+    await dealInitialCards(channel);
+
+    const user1 = await getDBUser('player-1');
+    const user2 = await getDBUser('player-2');
+    expect(user1.losses).to.equal(1);
+    expect(user1.wins).to.equal(undefined);
+    expect(user2.losses).to.equal(1);
+    expect(user2.wins).to.equal(undefined);
+  });
+
+  it('does not change natural-21 push records while recording losses for other players', async () => {
+    expect(rigBlackjack('natural-21-push').ok).to.equal(true);
+    await seedAndJoinPlayers([
+      { user_id: 'player-1', dailyCheckin: false, coins: 100 },
+      { user_id: 'player-2', dailyCheckin: false, coins: 100 },
+    ]);
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: '25' },
+      { authorId: 'player-2', content: '25' },
+    ]);
+
+    await dealInitialCards(channel);
+
+    const user1 = await getDBUser('player-1');
+    const user2 = await getDBUser('player-2');
+    expect(user1.wins).to.equal(undefined);
+    expect(user1.losses).to.equal(undefined);
+    expect(user1.coins).to.equal(100);
+    expect(user2.wins).to.equal(undefined);
+    expect(user2.losses).to.equal(1);
+    expect(user2.coins).to.equal(75);
+  });
+
+  it('counts both winning split hands as 2 individual wins', async () => {
+    expect(rigBlackjack('split').ok).to.equal(true);
+    await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 100 }]);
+    const channel = createMockChannel([
+      { authorId: 'player-1', content: '20' },
+      { authorId: 'player-1', content: 'split' },
+      { authorId: 'player-1', content: 'stand' },
+      { authorId: 'player-1', content: 'stand' },
+    ]);
+
+    await dealInitialCards(channel);
+
+    const user = await getDBUser('player-1');
+    expect(user.wins).to.equal(2);
+    expect(user.losses).to.equal(undefined);
+    expect(user.coins).to.equal(140);
+  });
+
+  it('counts both losing split hands (bust and lower score) as 2 individual losses', async () => {
+    await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 100 }]);
+
+    await runSplitSettlement({
+      hands: [
+        { cards: [new Card(8, 'hearts'), new Card(6, 'clubs'), new Card(10, 'spades')], score: 24 },
+        { cards: [new Card(8, 'spades'), new Card(9, 'diamonds')], score: 17 },
+      ],
+      dealerCards: [new Card(10, 'diamonds'), new Card(9, 'clubs')],
+      dealerScore: 19,
+    });
+
+    const user = await getDBUser('player-1');
+    expect(user.wins).to.equal(undefined);
+    expect(user.losses).to.equal(2);
+    expect(user.coins).to.equal(60);
+  });
+
+  it('counts a mixed split (1 win, 1 loss) as 1 win and 1 loss', async () => {
+    await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 100 }]);
+
+    await runSplitSettlement({
+      hands: [
+        { cards: [new Card(10, 'hearts'), new Card(9, 'spades')], score: 19 },
+        { cards: [new Card(10, 'clubs'), new Card(7, 'diamonds')], score: 17 },
+      ],
+      dealerCards: [new Card(10, 'diamonds'), new Card(8, 'clubs')],
+      dealerScore: 18,
+    });
+
+    const user = await getDBUser('player-1');
+    expect(user.wins).to.equal(1);
+    expect(user.losses).to.equal(1);
+    expect(user.coins).to.equal(100);
+  });
+
+  it('counts only non-push hands on split outcomes involving a push', async () => {
+    await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 100 }]);
+
+    await runSplitSettlement({
+      hands: [
+        { cards: [new Card(10, 'hearts'), new Card(10, 'spades')], score: 20 },
+        { cards: [new Card(10, 'clubs'), new Card(8, 'diamonds')], score: 18 },
+      ],
+      dealerCards: [new Card(10, 'diamonds'), new Card(8, 'clubs')],
+      dealerScore: 18,
+    });
+
+    let user = await getDBUser('player-1');
+    expect(user.wins).to.equal(1);
+    expect(user.losses).to.equal(undefined);
+
+    await handleJoin(createMockMessage({ id: 'player-1', username: 'player-1', content: 'join' }));
+    await runSplitSettlement({
+      hands: [
+        { cards: [new Card(10, 'hearts'), new Card(8, 'spades')], score: 18 },
+        { cards: [new Card(10, 'clubs'), new Card(7, 'diamonds')], score: 17 },
+      ],
+      dealerCards: [new Card(10, 'diamonds'), new Card(8, 'clubs')],
+      dealerScore: 18,
+    });
+
+    user = await getDBUser('player-1');
+    expect(user.wins).to.equal(1);
+    expect(user.losses).to.equal(1);
+  });
+
+  it('counts every hand individually across more than two split hands', async () => {
+    await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 120 }]);
+
+    await runSplitSettlement({
+      hands: [
+        { cards: [new Card(10, 'hearts'), new Card(10, 'spades')], score: 20 },
+        { cards: [new Card(10, 'clubs'), new Card(9, 'diamonds')], score: 19 },
+        { cards: [new Card(10, 'spades'), new Card(6, 'hearts')], score: 16 },
+      ],
+      dealerCards: [new Card(10, 'diamonds'), new Card(8, 'clubs')],
+      dealerScore: 18,
+    });
+
+    const user = await getDBUser('player-1');
+    expect(user.wins).to.equal(2);
+    expect(user.losses).to.equal(1);
+  });
+
+  it('preserves existing database fields and skips recording when removed before dealing', async () => {
+    await seedAndJoinPlayers(
+      [{ user_id: 'player-1', dailyCheckin: true, coins: 100, wins: 3, losses: 2 }],
+      {
+        last_reset: '2026-12-01T08:00:00.000Z',
+        last_online: '2026-12-01T22:24:58.340Z',
+      }
+    );
+
+    // Invalid bets remove the player before cards are dealt and must not alter wins/losses
+    await dealInitialCards(
+      createMockChannel([
+        { authorId: 'player-1', content: '5' },
+        { authorId: 'player-1', content: '5' },
+        { authorId: 'player-1', content: '5' },
+      ])
+    );
+
+    let db = await loadDB();
+    let user = db.users.find((u) => u.user_id === 'player-1');
+    expect(user.wins).to.equal(3);
+    expect(user.losses).to.equal(2);
+
+    // Next round accumulates on top of existing counts and preserves metadata
+    expect(rigBlackjack('dealer-bust').ok).to.equal(true);
+    await handleJoin(createMockMessage({ id: 'player-1', username: 'player-1', content: 'join' }));
+    await dealInitialCards(
+      createMockChannel([
+        { authorId: 'player-1', content: '20' },
+        { authorId: 'player-1', content: 'stand' },
+      ])
+    );
+
+    db = await loadDB();
+    user = db.users.find((u) => u.user_id === 'player-1');
+    expect(user).to.deep.equal({
+      user_id: 'player-1',
+      dailyCheckin: true,
+      coins: 120,
+      wins: 4,
+      losses: 2,
+    });
+    expect(db.last_reset).to.equal('2026-12-01T08:00:00.000Z');
+    expect(db.last_online).to.equal('2026-12-01T22:24:58.340Z');
+  });
+});
