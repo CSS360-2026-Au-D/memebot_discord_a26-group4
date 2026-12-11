@@ -16,7 +16,7 @@ async execute(interaction) {
  
                 "🂱 **Blackjack**\n" +
                 "Test your luck and beat the dealer!\n" +
-                "Use `/blackjack` to play.\n\n" +
+                "Create or join a room below to play!\n\n" +
  
          "♠️ **Poker**\n" +
 "Challenge your friends in poker.\n" +

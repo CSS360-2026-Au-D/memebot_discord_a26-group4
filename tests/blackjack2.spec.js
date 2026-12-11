@@ -1,11 +1,14 @@
 import { expect } from 'chai';
+import { EventEmitter } from 'events';
 import { promises as fs } from 'fs';
 import os from 'os';
 import nodePath from 'path';
+import { MessageFlags } from 'discord.js';
 import {
   table,
   dealer,
   handleJoin,
+  handleMessage,
   promptBets,
   dealInitialCards,
   endGame,
@@ -13,17 +16,141 @@ import {
   settleAndDisplayResults,
   rigBlackjack,
   clearBlackjackRig,
+  getBlackjackRig,
 } from '../src/games/blackjack/blackjack2.js';
+import { buildBetRows, buildTurnRows } from '../src/games/blackjack/blackjackUI.js';
+import { games } from '../src/games/rooms/gameRegistry.js';
 import { Player } from '../src/games/player.js';
 import { Card } from '../src/games/cards/Card.js';
 import { loadDB, updateDB } from '../src/helpers/manDataBase.js';
 
-function createMockChannel(responses = []) {
+const betClick = (authorId, amount, extra = {}) => ({
+  authorId,
+  customId: `bj:bet:${amount}`,
+  ...extra,
+});
+
+const customBetClick = (authorId, modalText, extra = {}) => ({
+  authorId,
+  customId: 'bj:bet:custom',
+  modalText,
+  ...extra,
+});
+
+const turnClick = (authorId, action, extra = {}) => ({
+  authorId,
+  customId: `bj:turn:${action}`,
+  ...extra,
+});
+
+function createMockButtonInteraction(entry) {
+  const replies = [];
+  const modals = [];
+  let deferred = false;
+  let modalDeferred = false;
+
+  const interaction = {
+    id: `int-${Math.random().toString(36).slice(2, 8)}`,
+    customId: entry.customId,
+    user: { id: entry.authorId, username: entry.authorId, bot: false },
+    replies,
+    modals,
+    get deferred() {
+      return deferred;
+    },
+    get modalDeferred() {
+      return modalDeferred;
+    },
+    deferUpdate: async () => {
+      deferred = true;
+    },
+    reply: async (payload) => {
+      replies.push(payload);
+      return payload;
+    },
+    showModal: async (modal) => {
+      modals.push(modal);
+    },
+    awaitModalSubmit: async () => {
+      if (entry.modalText === undefined) {
+        throw new Error('Modal closed or timed out');
+      }
+      return {
+        customId: `bj:betModal:${interaction.id}`,
+        user: interaction.user,
+        fields: {
+          getTextInputValue: () => String(entry.modalText),
+        },
+        deferUpdate: async () => {
+          modalDeferred = true;
+        },
+      };
+    },
+  };
+
+  return interaction;
+}
+
+function createMockChannel(responses = [], { names = {}, guildMembers = null } = {}) {
   const sentMessages = [];
+  const interactions = [];
   let responseIdx = 0;
+
+  const attachCollector = (msg) => {
+    msg.createMessageComponentCollector = () => {
+      const collector = new EventEmitter();
+      collector.stopped = false;
+      collector.stop = (reason = 'user') => {
+        if (!collector.stopped) {
+          collector.stopped = true;
+          collector.emit('end', new Map(), reason);
+        }
+      };
+
+      const emitNext = () => {
+        setImmediate(() => {
+          if (collector.stopped) return;
+          const next = responses[responseIdx++];
+          if (!next) {
+            collector.stop('time');
+            return;
+          }
+          const interaction = createMockButtonInteraction(next);
+          interactions.push(interaction);
+          collector.emit('collect', interaction);
+          if (next.continueAfter) {
+            setImmediate(emitNext);
+          }
+        });
+      };
+
+      emitNext();
+      return collector;
+    };
+  };
 
   return {
     sentMessages,
+    interactions,
+    guild: guildMembers
+      ? {
+          members: {
+            fetch: async (id) => {
+              if (!guildMembers[id]) throw new Error('Unknown member');
+              return {
+                displayName: guildMembers[id],
+                user: { id, username: names[id] ?? id, bot: false },
+              };
+            },
+          },
+        }
+      : undefined,
+    client: {
+      users: {
+        fetch: async (id) => ({ id, username: names[id] ?? id, bot: false }),
+      },
+      user: { id: 'bot-999', username: 'Badger Bot', bot: true },
+    },
     send: async (payload) => {
       const edits = [];
       const msg = {
@@ -35,20 +162,9 @@ function createMockChannel(responses = []) {
           return msg;
         },
       };
+      attachCollector(msg);
       sentMessages.push(msg);
       return msg;
-    },
-    awaitMessages: async () => {
-      const next = responses[responseIdx++];
-      const collection = new Map();
-      if (next) {
-        collection.set('msg-1', {
-          author: { id: next.authorId, username: next.authorId, bot: false },
-          content: next.content,
-        });
-      }
-      collection.first = () => collection.get('msg-1');
-      return collection;
     },
   };
 }
@@ -71,6 +187,10 @@ function getAllEmbedDescriptions(channel) {
     msg.payload.embeds[0].data.description,
     ...msg.edits.map((e) => e.embeds[0].data.description),
   ]);
+}
+
+function getAllPayloads(channel) {
+  return channel.sentMessages.flatMap((msg) => [msg.payload, ...msg.edits]);
 }
 
 function useIsolatedBlackjackEnv(defaultUsers = []) {
@@ -119,10 +239,9 @@ describe('blackjack2 embed events', () => {
     const player = new Player('player-1');
     table.players.push(player);
 
-    // Provide a bet ("20") and then "stand" for every possible prompt
     const channel = createMockChannel([
-      { authorId: 'player-1', content: '20' },
-      { authorId: 'player-1', content: 'stand' },
+      customBetClick('player-1', '20'),
+      turnClick('player-1', 'stand'),
     ]);
 
     await dealInitialCards(channel);
@@ -163,9 +282,9 @@ describe('blackjack2 embed events', () => {
     table.players.push(player);
 
     const channel = createMockChannel([
-      { authorId: 'player-1', content: 'split' },
-      { authorId: 'player-1', content: 'stand' },
-      { authorId: 'player-1', content: 'stand' },
+      turnClick('player-1', 'split'),
+      turnClick('player-1', 'stand'),
+      turnClick('player-1', 'stand'),
     ]);
 
     await playPlayerTurns(channel);
@@ -211,8 +330,8 @@ describe('blackjack2 embed events', () => {
     table.players.push(player1, player2);
 
     const channel = createMockChannel([
-      { authorId: 'player-1', content: 'stand' },
-      { authorId: 'player-2', content: 'stand' },
+      turnClick('player-1', 'stand'),
+      turnClick('player-2', 'stand'),
     ]);
 
     await playPlayerTurns(channel);
@@ -290,8 +409,8 @@ describe('blackjack2 hard credit checks', () => {
     table.players.push(player);
 
     const channel = createMockChannel([
-      { authorId: 'player-1', content: '50' },
-      { authorId: 'player-1', content: '20' },
+      customBetClick('player-1', '50'),
+      customBetClick('player-1', '20'),
     ]);
 
     await promptBets(channel);
@@ -316,9 +435,9 @@ describe('blackjack2 hard credit checks', () => {
     table.players.push(player);
 
     const channel = createMockChannel([
-      { authorId: 'player-1', content: '5' },
-      { authorId: 'player-1', content: 'not-a-number' },
-      { authorId: 'player-1', content: '100' },
+      customBetClick('player-1', '5'),
+      customBetClick('player-1', 'not-a-number'),
+      customBetClick('player-1', '100'),
     ]);
 
     await dealInitialCards(channel);
@@ -347,7 +466,7 @@ describe('blackjack2 hard credit checks', () => {
     await updateDB({
       users: [{ user_id: 'player-1', dailyCheckin: false, coins: 5 }],
     });
-    const channel = createMockChannel([{ authorId: 'player-1', content: '10' }]);
+    const channel = createMockChannel([betClick('player-1', 10)]);
 
     await dealInitialCards(channel);
 
@@ -370,8 +489,8 @@ describe('blackjack2 hard credit checks', () => {
     table.players.push(player);
 
     const channel = createMockChannel([
-      { authorId: 'player-1', content: 'split' },
-      { authorId: 'player-1', content: 'stand' },
+      turnClick('player-1', 'split'),
+      turnClick('player-1', 'stand'),
     ]);
 
     await playPlayerTurns(channel);
@@ -408,7 +527,7 @@ describe('blackjack2 coin update behavior', () => {
 
   it('deducts the placed bet from both player tokens and database immediately', async () => {
     const player = await setupAndJoin('player-1', 100);
-    const channel = createMockChannel([{ authorId: 'player-1', content: '30' }]);
+    const channel = createMockChannel([customBetClick('player-1', '30')]);
 
     await promptBets(channel);
 
@@ -422,7 +541,7 @@ describe('blackjack2 coin update behavior', () => {
   it('deducts bet on loss when dealer hits natural 21', async () => {
     expect(rigBlackjack('dealer-natural-21').ok).to.equal(true);
     const player = await setupAndJoin('player-1', 100);
-    const channel = createMockChannel([{ authorId: 'player-1', content: '25' }]);
+    const channel = createMockChannel([betClick('player-1', 25)]);
 
     await dealInitialCards(channel);
 
@@ -434,8 +553,8 @@ describe('blackjack2 coin update behavior', () => {
     expect(rigBlackjack('player-bust').ok).to.equal(true);
     const player = await setupAndJoin('player-1', 100);
     const channel = createMockChannel([
-      { authorId: 'player-1', content: '30' },
-      { authorId: 'player-1', content: 'hit' },
+      customBetClick('player-1', '30'),
+      turnClick('player-1', 'hit'),
     ]);
 
     await dealInitialCards(channel);
@@ -448,8 +567,8 @@ describe('blackjack2 coin update behavior', () => {
     expect(rigBlackjack('dealer-draws-on-16').ok).to.equal(true);
     const player = await setupAndJoin('player-1', 100);
     const channel = createMockChannel([
-      { authorId: 'player-1', content: '20' },
-      { authorId: 'player-1', content: 'stand' },
+      customBetClick('player-1', '20'),
+      turnClick('player-1', 'stand'),
     ]);
 
     await dealInitialCards(channel);
@@ -462,8 +581,8 @@ describe('blackjack2 coin update behavior', () => {
     expect(rigBlackjack('dealer-bust').ok).to.equal(true);
     const player = await setupAndJoin('player-1', 100);
     const channel = createMockChannel([
-      { authorId: 'player-1', content: '25' },
-      { authorId: 'player-1', content: 'stand' },
+      betClick('player-1', 25),
+      turnClick('player-1', 'stand'),
     ]);
 
     await dealInitialCards(channel);
@@ -475,7 +594,7 @@ describe('blackjack2 coin update behavior', () => {
   it('awards net +1.5x bet (2.5x return of wager) on a player natural 21', async () => {
     expect(rigBlackjack('player-natural-21').ok).to.equal(true);
     const player = await setupAndJoin('player-1', 100);
-    const channel = createMockChannel([{ authorId: 'player-1', content: '20' }]);
+    const channel = createMockChannel([customBetClick('player-1', '20')]);
 
     await dealInitialCards(channel);
 
@@ -486,7 +605,7 @@ describe('blackjack2 coin update behavior', () => {
   it('refunds the bet on a natural 21 push', async () => {
     expect(rigBlackjack('natural-21-push').ok).to.equal(true);
     const player = await setupAndJoin('player-1', 100);
-    const channel = createMockChannel([{ authorId: 'player-1', content: '40' }]);
+    const channel = createMockChannel([customBetClick('player-1', '40')]);
 
     await dealInitialCards(channel);
 
@@ -496,7 +615,7 @@ describe('blackjack2 coin update behavior', () => {
 
   it('refunds the bet on a regular push during settlement', async () => {
     const player = await setupAndJoin('player-1', 100);
-    const channel = createMockChannel([{ authorId: 'player-1', content: '30' }]);
+    const channel = createMockChannel([customBetClick('player-1', '30')]);
 
     await promptBets(channel);
     expect(await getDBCoins('player-1')).to.equal(70);
@@ -518,10 +637,10 @@ describe('blackjack2 coin update behavior', () => {
     expect(rigBlackjack('split').ok).to.equal(true);
     const player = await setupAndJoin('player-1', 100);
     const channel = createMockChannel([
-      { authorId: 'player-1', content: '20' },
-      { authorId: 'player-1', content: 'split' },
-      { authorId: 'player-1', content: 'stand' },
-      { authorId: 'player-1', content: 'stand' },
+      customBetClick('player-1', '20'),
+      turnClick('player-1', 'split'),
+      turnClick('player-1', 'stand'),
+      turnClick('player-1', 'stand'),
     ]);
 
     await dealInitialCards(channel);
@@ -533,10 +652,10 @@ describe('blackjack2 coin update behavior', () => {
   it('settles mixed split hand outcomes (one win, one loss) to net 0', async () => {
     const player = await setupAndJoin('player-1', 100);
     const channel = createMockChannel([
-      { authorId: 'player-1', content: '20' },
-      { authorId: 'player-1', content: 'split' },
-      { authorId: 'player-1', content: 'stand' },
-      { authorId: 'player-1', content: 'stand' },
+      customBetClick('player-1', '20'),
+      turnClick('player-1', 'split'),
+      turnClick('player-1', 'stand'),
+      turnClick('player-1', 'stand'),
     ]);
 
     await promptBets(channel);
@@ -587,10 +706,10 @@ describe('blackjack2 win and loss database updates', () => {
 
   async function runSplitSettlement({ hands, dealerCards, dealerScore, bet = 20 }) {
     const channel = createMockChannel([
-      { authorId: 'player-1', content: String(bet) },
-      { authorId: 'player-1', content: 'split' },
-      { authorId: 'player-1', content: 'stand' },
-      { authorId: 'player-1', content: 'stand' },
+      customBetClick('player-1', String(bet)),
+      turnClick('player-1', 'split'),
+      turnClick('player-1', 'stand'),
+      turnClick('player-1', 'stand'),
     ]);
 
     await promptBets(channel);
@@ -615,8 +734,8 @@ describe('blackjack2 win and loss database updates', () => {
     expect(rigBlackjack('dealer-bust').ok).to.equal(true);
     await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 100 }]);
     const channel = createMockChannel([
-      { authorId: 'player-1', content: '25' },
-      { authorId: 'player-1', content: 'stand' },
+      betClick('player-1', 25),
+      turnClick('player-1', 'stand'),
     ]);
 
     await dealInitialCards(channel);
@@ -631,8 +750,8 @@ describe('blackjack2 win and loss database updates', () => {
     await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 100 }]);
     await dealInitialCards(
       createMockChannel([
-        { authorId: 'player-1', content: '20' },
-        { authorId: 'player-1', content: 'hit' },
+        customBetClick('player-1', '20'),
+        turnClick('player-1', 'hit'),
       ])
     );
 
@@ -644,8 +763,8 @@ describe('blackjack2 win and loss database updates', () => {
     await handleJoin(createMockMessage({ id: 'player-1', username: 'player-1', content: 'join' }));
     await dealInitialCards(
       createMockChannel([
-        { authorId: 'player-1', content: '20' },
-        { authorId: 'player-1', content: 'stand' },
+        customBetClick('player-1', '20'),
+        turnClick('player-1', 'stand'),
       ])
     );
 
@@ -658,7 +777,7 @@ describe('blackjack2 win and loss database updates', () => {
     await seedAndJoinPlayers([
       { user_id: 'player-1', dailyCheckin: false, coins: 100, wins: 1, losses: 1 },
     ]);
-    const channel = createMockChannel([{ authorId: 'player-1', content: '30' }]);
+    const channel = createMockChannel([customBetClick('player-1', '30')]);
 
     await promptBets(channel);
     const player = table.players[0];
@@ -682,9 +801,9 @@ describe('blackjack2 win and loss database updates', () => {
       { user_id: 'player-2', dailyCheckin: false, coins: 100 },
     ]);
     const channel = createMockChannel([
-      { authorId: 'player-1', content: '20' },
-      { authorId: 'player-2', content: '20' },
-      { authorId: 'player-2', content: 'stand' },
+      customBetClick('player-1', '20'),
+      customBetClick('player-2', '20'),
+      turnClick('player-2', 'stand'),
     ]);
 
     await dealInitialCards(channel);
@@ -706,8 +825,8 @@ describe('blackjack2 win and loss database updates', () => {
       { user_id: 'player-2', dailyCheckin: false, coins: 100 },
     ]);
     const channel = createMockChannel([
-      { authorId: 'player-1', content: '20' },
-      { authorId: 'player-2', content: '20' },
+      customBetClick('player-1', '20'),
+      customBetClick('player-2', '20'),
     ]);
 
     await dealInitialCards(channel);
@@ -727,8 +846,8 @@ describe('blackjack2 win and loss database updates', () => {
       { user_id: 'player-2', dailyCheckin: false, coins: 100 },
     ]);
     const channel = createMockChannel([
-      { authorId: 'player-1', content: '25' },
-      { authorId: 'player-2', content: '25' },
+      betClick('player-1', 25),
+      betClick('player-2', 25),
     ]);
 
     await dealInitialCards(channel);
@@ -747,10 +866,10 @@ describe('blackjack2 win and loss database updates', () => {
     expect(rigBlackjack('split').ok).to.equal(true);
     await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 100 }]);
     const channel = createMockChannel([
-      { authorId: 'player-1', content: '20' },
-      { authorId: 'player-1', content: 'split' },
-      { authorId: 'player-1', content: 'stand' },
-      { authorId: 'player-1', content: 'stand' },
+      customBetClick('player-1', '20'),
+      turnClick('player-1', 'split'),
+      turnClick('player-1', 'stand'),
+      turnClick('player-1', 'stand'),
     ]);
 
     await dealInitialCards(channel);
@@ -858,9 +977,9 @@ describe('blackjack2 win and loss database updates', () => {
     // Invalid bets remove the player before cards are dealt and must not alter wins/losses
     await dealInitialCards(
       createMockChannel([
-        { authorId: 'player-1', content: '5' },
-        { authorId: 'player-1', content: '5' },
-        { authorId: 'player-1', content: '5' },
+        customBetClick('player-1', '5'),
+        customBetClick('player-1', '5'),
+        customBetClick('player-1', '5'),
       ])
     );
 
@@ -874,8 +993,8 @@ describe('blackjack2 win and loss database updates', () => {
     await handleJoin(createMockMessage({ id: 'player-1', username: 'player-1', content: 'join' }));
     await dealInitialCards(
       createMockChannel([
-        { authorId: 'player-1', content: '20' },
-        { authorId: 'player-1', content: 'stand' },
+        customBetClick('player-1', '20'),
+        turnClick('player-1', 'stand'),
       ])
     );
 
@@ -890,5 +1009,257 @@ describe('blackjack2 win and loss database updates', () => {
     });
     expect(db.last_reset).to.equal('2026-12-01T08:00:00.000Z');
     expect(db.last_online).to.equal('2026-12-01T22:24:58.340Z');
+  });
+});
+
+describe('blackjack2 button UI and collector behavior', () => {
+  useIsolatedBlackjackEnv([
+    { user_id: 'player-1', dailyCheckin: false, coins: 100 },
+    { user_id: 'player-2', dailyCheckin: false, coins: 100 },
+  ]);
+
+  it('builds bet preset buttons disabled above player balance alongside Custom Bet', () => {
+    const [row] = buildBetRows({ tokens: 25 }, 10);
+    const buttons = row.toJSON().components.map((b) => [b.label, b.custom_id, !!b.disabled]);
+
+    expect(buttons).to.deep.equal([
+      ['Bet 10', 'bj:bet:10', false],
+      ['Bet 25', 'bj:bet:25', false],
+      ['Bet 50', 'bj:bet:50', true],
+      ['Bet 100', 'bj:bet:100', true],
+      ['Custom Bet', 'bj:bet:custom', false],
+    ]);
+  });
+
+  it('builds turn buttons with Split enabled only when splittable and affordable', () => {
+    const disabledSplit = buildTurnRows({ canSplit: false })[0]
+      .toJSON()
+      .components.map((b) => [b.label, b.custom_id, !!b.disabled]);
+    const enabledSplit = buildTurnRows({ canSplit: true })[0]
+      .toJSON()
+      .components.map((b) => [b.label, b.custom_id, !!b.disabled]);
+
+    expect(disabledSplit).to.deep.equal([
+      ['Hit', 'bj:turn:hit', false],
+      ['Stand', 'bj:turn:stand', false],
+      ['Split', 'bj:turn:split', true],
+    ]);
+    expect(enabledSplit).to.deep.equal([
+      ['Hit', 'bj:turn:hit', false],
+      ['Stand', 'bj:turn:stand', false],
+      ['Split', 'bj:turn:split', false],
+    ]);
+  });
+
+  it('attaches bet and turn buttons during prompts and clears components at round end', async () => {
+    expect(rigBlackjack('dealer-bust').ok).to.equal(true);
+    const player = new Player('player-1');
+    table.players.push(player);
+
+    const channel = createMockChannel([
+      betClick('player-1', 25),
+      turnClick('player-1', 'stand'),
+    ]);
+
+    await dealInitialCards(channel);
+
+    const payloads = getAllPayloads(channel);
+    const betPrompt = payloads.find(
+      (p) => p.components?.length === 1 && p.components[0].toJSON().components[0].custom_id === 'bj:bet:10'
+    );
+    const turnPrompt = payloads.find(
+      (p) => p.components?.length === 1 && p.components[0].toJSON().components[0].custom_id === 'bj:turn:hit'
+    );
+
+    expect(betPrompt).to.not.equal(undefined);
+    expect(turnPrompt).to.not.equal(undefined);
+    expect(channel.sentMessages[0].payload.components).to.deep.equal([]);
+    expect(channel.interactions.every((i) => i.deferred)).to.equal(true);
+  });
+
+  it('rejects button clicks from non-active players ephemerally without ending the active turn', async () => {
+    const player1 = new Player('player-1');
+    player1.displayName = 'Alice';
+    player1.bet = 20;
+    player1.hand = [new Card(10, 'hearts'), new Card(7, 'spades')];
+    player1.score = 17;
+    table.players.push(player1);
+
+    const channel = createMockChannel([
+      turnClick('player-2', 'hit', { continueAfter: true }),
+      turnClick('player-1', 'stand'),
+    ]);
+
+    await playPlayerTurns(channel);
+
+    expect(player1.hand).to.have.lengthOf(2);
+    expect(channel.interactions[0].replies).to.deep.equal([
+      { content: "It's Alice's turn, not yours.", flags: MessageFlags.Ephemeral },
+    ]);
+    expect(channel.interactions[1].deferred).to.equal(true);
+
+    await endGame(channel);
+  });
+
+  it('keeps betting open if the Custom Bet modal is closed and removes player on timeout', async () => {
+    const player1 = new Player('player-1');
+    const player2 = new Player('player-2');
+    table.players.push(player1, player2);
+
+    const channel = createMockChannel([
+      { authorId: 'player-1', customId: 'bj:bet:custom', continueAfter: true },
+      betClick('player-1', 25),
+      // player-2 receives no response -> times out
+    ]);
+
+    await promptBets(channel);
+
+    expect(player1.bet).to.equal(25);
+    expect(table.players).to.have.lengthOf(1);
+    expect(table.players[0]).to.equal(player1);
+    expect(getAllEmbedDescriptions(channel).join('\n')).to.include(
+      'No bet received from player-2. player-2 was removed from the round.'
+    );
+
+    await endGame(channel);
+  });
+
+  it('defaults to standing when a player turn times out', async () => {
+    const player = new Player('player-1');
+    player.displayName = 'Alice';
+    player.bet = 20;
+    player.hand = [new Card(10, 'hearts'), new Card(6, 'spades')];
+    player.score = 16;
+    table.players.push(player);
+
+    const channel = createMockChannel([]);
+    await playPlayerTurns(channel);
+
+    expect(player.hand).to.have.lengthOf(2);
+    expect(getAllEmbedDescriptions(channel).join('\n')).to.include('Alice stands at 16.');
+
+    await endGame(channel);
+  });
+
+  it('ignores typed join and start messages while preserving rig blackjack chat commands', async () => {
+    const joinMsg = createMockMessage({ id: 'player-1', username: 'Alice', content: 'join' });
+    await handleMessage(joinMsg);
+    expect(table.players).to.have.lengthOf(0);
+    expect(joinMsg.replies).to.have.lengthOf(0);
+
+    const startMsg = createMockMessage({ id: 'player-1', username: 'Alice', content: 'start' });
+    startMsg.channel = createMockChannel();
+    await handleMessage(startMsg);
+    expect(startMsg.channel.sentMessages).to.have.lengthOf(0);
+
+    const rigMsg = createMockMessage({
+      id: 'player-1',
+      username: 'Alice',
+      content: 'rig blackjack dealer-bust',
+    });
+    await handleMessage(rigMsg);
+    expect(getBlackjackRig()?.scenario).to.equal('dealer-bust');
+    expect(rigMsg.replies[0]).to.include('Start Blackjack');
+  });
+});
+
+describe('blackjack2 Badger Den room integration', () => {
+  useIsolatedBlackjackEnv();
+
+  it('plays a solo Blackjack round through Badger Den and restores the room panel via onFinish', async () => {
+    expect(rigBlackjack('dealer-bust').ok).to.equal(true);
+    await updateDB({
+      users: [{ user_id: '111', dailyCheckin: false, coins: 100 }],
+    });
+
+    const channel = createMockChannel(
+      [betClick('111', 25), turnClick('111', 'stand')],
+      { names: { 111: 'Alice' }, guildMembers: { 111: 'Alice (Host)' } }
+    );
+
+    let finished = 0;
+    await games.blackjack.start(channel, ['111'], () => {
+      finished++;
+    });
+
+    expect(finished).to.equal(1);
+    expect(table.players).to.have.lengthOf(0);
+
+    const db = await loadDB();
+    const alice = db.users.find((u) => u.user_id === '111');
+    expect(alice.coins).to.equal(125);
+    expect(alice.wins).to.equal(1);
+    expect(getAllEmbedDescriptions(channel).join('\n')).to.include('Alice (Host)');
+  });
+
+  it('plays a multi-player Blackjack round through Badger Den and settles all members', async () => {
+    expect(rigBlackjack('dealer-bust').ok).to.equal(true);
+    await updateDB({
+      users: [
+        { user_id: '111', dailyCheckin: false, coins: 100 },
+        { user_id: '222', dailyCheckin: false, coins: 100 },
+      ],
+    });
+
+    const channel = createMockChannel(
+      [
+        betClick('111', 25),
+        betClick('222', 50),
+        turnClick('111', 'stand'),
+        turnClick('222', 'stand'),
+      ],
+      { names: { 111: 'Alice', 222: 'Bob' } }
+    );
+
+    let finished = 0;
+    await games.blackjack.start(channel, ['111', '222'], () => {
+      finished++;
+    });
+
+    expect(finished).to.equal(1);
+    const db = await loadDB();
+    expect(db.users.find((u) => u.user_id === '111').coins).to.equal(125);
+    expect(db.users.find((u) => u.user_id === '222').coins).to.equal(150);
+  });
+
+  it('excludes room members without enough coins and returns the room cleanly if none qualify', async () => {
+    await updateDB({
+      users: [
+        { user_id: '111', dailyCheckin: false, coins: 5 },
+        { user_id: '222', dailyCheckin: false, coins: 0 },
+      ],
+    });
+
+    const channel = createMockChannel([], { names: { 111: 'Alice', 222: 'Bob' } });
+    let finished = 0;
+    await games.blackjack.start(channel, ['111', '222'], () => {
+      finished++;
+    });
+
+    expect(finished).to.equal(1);
+    expect(table.players).to.have.lengthOf(0);
+    const descriptions = getAllEmbedDescriptions(channel).join('\n');
+    expect(descriptions).to.include('Alice cannot join the table');
+    expect(descriptions).to.include('Bob cannot join the table');
+  });
+
+  it('catches errors and calls onFinish once without throwing', async () => {
+    const channel = {
+      send: async () => {},
+      client: {
+        users: {
+          fetch: async () => {
+            throw new Error('Discord API failure');
+          },
+        },
+      },
+    };
+
+    let finished = 0;
+    await games.blackjack.start(channel, ['111'], () => {
+      finished++;
+    });
+
+    expect(finished).to.equal(1);
   });
 });
