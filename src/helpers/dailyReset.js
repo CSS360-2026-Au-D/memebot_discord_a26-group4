@@ -1,7 +1,7 @@
 import { loadDB, updateDB } from "./manDataBase";
 import { processCheckIns } from "./checkIns";
 
-const COINS_PER_CHECKIN = 10;
+const COINS_PER_CHECKIN = 100;
 
 // uses the time on the machine running the bot
 const nextMidnightAfter = (date) => {
@@ -18,7 +18,11 @@ const payAndReset = async (client, midnight) => {
   let paidUsers = 0;
   for (const user of database.users) {
     if (user.dailyCheckin) {
-      user.coins += COINS_PER_CHECKIN;
+      if(user.coins < 300){
+        user.coins += (COINS_PER_CHECKIN + 200);
+      } else {
+        user.coins += COINS_PER_CHECKIN;
+      }
       paidUsers++;
     }
     user.dailyCheckin = false;
