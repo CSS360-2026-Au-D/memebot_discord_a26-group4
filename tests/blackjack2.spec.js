@@ -5,7 +5,10 @@ import {
   dealInitialCards,
   endGame,
   playPlayerTurns,
+  settleAndDisplayResults,
+  checkNatural21,
 } from '../src/games/blackjack/blackjack2.js';
+import { loadDB } from '../src/helpers/manDataBase.js';
 import { Player } from '../src/games/player.js';
 import { Card } from '../src/games/cards/Card.js';
 
@@ -188,5 +191,82 @@ describe('blackjack2 embed events', () => {
     await endGame(channel);
     const finalEmbed = gameMsg.payload.embeds[0].data;
     expect(finalEmbed.description).to.not.include('**Current Turn**');
+  });
+});
+
+describe('blackjack2 saves wins and losses for /stats', () => {
+  const seat = (id, score, splitScores) => {
+    const player = new Player(id);
+    player.bet = 10;
+    player.score = score;
+    if (splitScores) player.splitHands = splitScores.map((s) => ({ cards: [], score: s, bet: 10 }));
+    table.players.push(player);
+  };
+  const record = async (id) => (await loadDB()).users.find((u) => u.user_id === id);
+
+  beforeEach(() => {
+    table.players = [];
+    dealer.hand = [];
+    dealer.score = 0;
+  });
+
+  afterEach(() => {
+    table.players = [];
+    dealer.hand = [];
+    dealer.score = 0;
+  });
+
+  it('counts a win, a loss and a bust, and skips a push', async () => {
+    dealer.score = 18;
+    seat('winner', 20);
+    seat('loser', 17);
+    seat('buster', 23);
+    seat('pusher', 18);
+
+    await settleAndDisplayResults(createMockChannel());
+
+    expect(await record('winner')).to.include({ wins: 1, losses: 0 });
+    expect(await record('loser')).to.include({ wins: 0, losses: 1 });
+    expect(await record('buster')).to.include({ wins: 0, losses: 1 });
+    expect(await record('pusher')).to.equal(undefined);
+  });
+
+  it('counts a split round as one game', async () => {
+    dealer.score = 18;
+    seat('split-win', 0, [20, 15]);
+    seat('split-loss', 0, [15, 25]);
+
+    await settleAndDisplayResults(createMockChannel());
+
+    expect(await record('split-win')).to.include({ wins: 1, losses: 0 });
+    expect(await record('split-loss')).to.include({ wins: 0, losses: 1 });
+  });
+
+  it('counts a natural 21 as a win', async () => {
+    dealer.hand = [new Card(9, 'hearts'), new Card(7, 'spades')];
+    dealer.score = 16;
+    const player = new Player('natural');
+    player.bet = 10;
+    player.hand = [new Card(1, 'hearts'), new Card(13, 'spades')];
+    player.score = 21;
+    table.players.push(player);
+
+    await checkNatural21(createMockChannel());
+
+    expect(await record('natural')).to.include({ wins: 1, losses: 0 });
+  });
+
+  it('counts a loss for players beaten by a dealer natural 21', async () => {
+    dealer.hand = [new Card(1, 'hearts'), new Card(13, 'spades')];
+    dealer.score = 21;
+    const player = new Player('beaten');
+    player.bet = 10;
+    player.hand = [new Card(9, 'hearts'), new Card(7, 'spades')];
+    player.score = 16;
+    table.players.push(player);
+
+    await checkNatural21(createMockChannel());
+
+    expect(await record('beaten')).to.include({ wins: 0, losses: 1 });
   });
 });

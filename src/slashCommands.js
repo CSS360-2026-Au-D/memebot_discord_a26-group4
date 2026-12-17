@@ -13,6 +13,15 @@ const commands = [
     .setName("poker")
     .setDescription("Play a game of poker against the bot")
     .toJSON(),
+    new SlashCommandBuilder()
+    .setName("stats")
+    .setDescription("Show a player card with coins, wins, losses and check-in status")
+    .addUserOption((option) =>
+        option
+        .setName("user")
+        .setDescription("The player to look up (defaults to you)")
+        .setRequired(false))
+    .toJSON(),
 ];
 const rest = new REST({version:"10"}).setToken(process.env.TOKEN);
 (async () =>{
