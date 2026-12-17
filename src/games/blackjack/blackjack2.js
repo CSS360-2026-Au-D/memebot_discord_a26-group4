@@ -1,7 +1,7 @@
 import { EmbedBuilder } from 'discord.js';
 import { Deck } from '../cards/Deck.js';
 import { Player } from '../player.js';
-import { loadDB, updateDB, createUser } from '../../helpers/manDataBase.js';
+import { loadDB, updateDB, createUser, recordGameResult } from '../../helpers/manDataBase.js';
 import {
   RIG_SCENARIOS,
   normalizeScenarioName,
@@ -573,6 +573,16 @@ async function awardTokensToDB(userId, amount) {
 }
 
 /**
+ * Saves a finished game as a win or loss for /stats. A push isn't counted.
+ * A failed save is logged instead of breaking a game that was already shown.
+ * @param {string} userId
+ * @param {'win' | 'loss' | 'push'} outcome
+ */
+async function saveGameResult(userId, outcome) {
+  await recordGameResult(userId, outcome).catch(console.error);
+}
+
+/**
  * Checks for natural 21 after the initial two-card deal.
  * - Dealer has 21 and no players do: dealer wins and each player loses.
  * - Dealer has 21 and a player does: push for that player, other players lose.
@@ -603,6 +613,10 @@ export async function checkNatural21(channel) {
       }
     }
 
+    for (const player of table.players) {
+      await saveGameResult(player.username, isNatural21(player) ? 'push' : 'loss');
+    }
+
     await updateGameEmbed(channel, {
       title: '♠️♥️ Blackjack — Natural 21 ♣️♦️',
       color: anyPlayerHas21 ? 'Yellow' : 'Red',
@@ -620,6 +634,7 @@ export async function checkNatural21(channel) {
       const payout = winner.bet * 2.5;
       winner.tokens += payout;
       await awardTokensToDB(winner.username, payout);
+      await saveGameResult(winner.username, 'win');
       winEvents.push(
         `${formatPlayerName(winner)} has natural 21 and wins ${payout} tokens! Removed from the table.`
       );
@@ -824,6 +839,9 @@ export async function settleAndDisplayResults(channel) {
       { cards: player.hand, score: player.score, bet: player.bet },
     ];
 
+    let playerWon = false;
+    let playerPushed = false;
+
     for (let i = 0; i < hands.length; i++) {
       const hand = hands[i];
       const handLabel = hands.length > 1 ? ` (Hand ${i + 1})` : '';
@@ -833,6 +851,7 @@ export async function settleAndDisplayResults(channel) {
         lines.push(`${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Bust, loses.`);
       } else if (dealer.score > 21 || hand.score > dealer.score) {
         wins += 1;
+        playerWon = true;
         const payout = hand.bet * 2;
         player.tokens += payout;
         await awardTokensToDB(player.username, payout);
@@ -840,12 +859,17 @@ export async function settleAndDisplayResults(channel) {
           `${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Wins ${payout} tokens!`
         );
       } else if (hand.score === dealer.score) {
+        playerPushed = true;
         lines.push(`${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Push.`);
       } else {
         losses += 1;
         lines.push(`${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Loses.`);
       }
     }
+
+    // a split round counts as one game: a win if any hand won, a push if any hand pushed, otherwise a loss
+    const outcome = playerWon ? 'win' : playerPushed ? 'push' : 'loss';
+    await saveGameResult(player.username, outcome);
   }
 
   let color = 'Yellow';
