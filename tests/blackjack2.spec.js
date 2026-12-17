@@ -18,7 +18,7 @@ import {
   clearBlackjackRig,
   getBlackjackRig,
 } from '../src/games/blackjack/blackjack2.js';
-import { buildBetRows, buildTurnRows } from '../src/games/blackjack/blackjackUI.js';
+import { buildBetRows } from '../src/games/blackjack/blackjackUI.js';
 import { games } from '../src/games/rooms/gameRegistry.js';
 import { Player } from '../src/games/player.js';
 import { Card } from '../src/games/cards/Card.js';
@@ -153,11 +153,14 @@ function createMockChannel(responses = [], { names = {}, guildMembers = null } =
     },
     send: async (payload) => {
       const edits = [];
+      const history = [payload];
       const msg = {
         payload,
         edits,
+        history,
         edit: async (newPayload) => {
           edits.push(newPayload);
+          history.push(newPayload);
           msg.payload = newPayload;
           return msg;
         },
@@ -183,14 +186,11 @@ function createMockMessage({ id = 'player-1', username = 'PlayerOne', content = 
 }
 
 function getAllEmbedDescriptions(channel) {
-  return channel.sentMessages.flatMap((msg) => [
-    msg.payload.embeds[0].data.description,
-    ...msg.edits.map((e) => e.embeds[0].data.description),
-  ]);
+  return getAllPayloads(channel).map((p) => p.embeds[0].data.description);
 }
 
 function getAllPayloads(channel) {
-  return channel.sentMessages.flatMap((msg) => [msg.payload, ...msg.edits]);
+  return channel.sentMessages.flatMap((msg) => msg.history ?? [msg.payload, ...msg.edits]);
 }
 
 function useIsolatedBlackjackEnv(defaultUsers = []) {
@@ -304,17 +304,26 @@ describe('blackjack2 embed events', () => {
 
   it('clears table and dealer after endGame', async () => {
     const player = new Player('player-1');
+    player.bet = 20;
+    player.hand = [new Card(10, 'clubs'), new Card(8, 'diamonds')];
+    player.score = 18;
     table.players.push(player);
-    const channel = createMockChannel();
+    dealer.hand = [new Card(10, 'hearts'), new Card(7, 'spades')];
+    dealer.score = 17;
 
+    const channel = createMockChannel();
     await endGame(channel);
+
     expect(table.players).to.have.lengthOf(0);
     expect(dealer.hand).to.have.lengthOf(0);
+    expect(dealer.score).to.equal(0);
     expect(channel.sentMessages).to.have.lengthOf(1);
-    expect(channel.sentMessages[0].payload).to.have.property('embeds').with.lengthOf(1);
+    const payload = channel.sentMessages[0].payload;
+    expect(payload).to.have.property('embeds').with.lengthOf(1);
+    expect(payload.embeds[0].data.footer?.text).to.include('Game over!');
   });
 
-  it('displays the current turn section with a green dot underneath the active player', async () => {
+  it('updates the current turn section as active players progress', async () => {
     const player1 = new Player('player-1');
     player1.displayName = 'Alice';
     player1.bet = 20;
@@ -336,24 +345,31 @@ describe('blackjack2 embed events', () => {
 
     await playPlayerTurns(channel);
 
-    const gameMsg = channel.sentMessages[0];
-    const allEmbeds = [
-      gameMsg.payload.embeds[0].data,
-      ...gameMsg.edits.map((e) => e.embeds[0].data),
-    ];
+    const turnPrompts = getAllPayloads(channel).filter((p) => p.components?.length === 1);
+    expect(turnPrompts).to.have.lengthOf(2);
 
-    const aliceTurnEmbed = allEmbeds.find((e) =>
-      e.description.includes('**Current Turn**\nAlice\n\u2003🟢\nBob')
-    );
-    const bobTurnEmbed = allEmbeds.find((e) =>
-      e.description.includes('**Current Turn**\nAlice\nBob\n\u2003🟢')
-    );
+    const getTurnLines = (payload) => {
+      const section = payload.embeds[0].data.description
+        .split('\n\n')
+        .find((part) => part.startsWith('**Current Turn**'));
+      expect(section).to.not.equal(undefined);
+      return section.split('\n').slice(1);
+    };
 
-    expect(aliceTurnEmbed).to.not.equal(undefined);
-    expect(bobTurnEmbed).to.not.equal(undefined);
+    const aliceTurnLines = getTurnLines(turnPrompts[0]);
+    expect(aliceTurnLines[0]).to.equal('Alice');
+    const aliceTurnBobIdx = aliceTurnLines.indexOf('Bob');
+    expect(aliceTurnBobIdx).to.be.greaterThan(1);
+    expect(aliceTurnLines[1].trim().length).to.be.greaterThan(0);
+    expect(aliceTurnLines).to.have.lengthOf(aliceTurnBobIdx + 1);
+
+    const bobTurnLines = getTurnLines(turnPrompts[1]);
+    expect(bobTurnLines.slice(0, 2)).to.deep.equal(['Alice', 'Bob']);
+    expect(bobTurnLines.length).to.be.greaterThan(2);
+    expect(bobTurnLines[2].trim().length).to.be.greaterThan(0);
 
     await endGame(channel);
-    const finalEmbed = gameMsg.payload.embeds[0].data;
+    const finalEmbed = channel.sentMessages[0].payload.embeds[0].data;
     expect(finalEmbed.description).to.not.include('**Current Turn**');
   });
 });
@@ -506,184 +522,7 @@ describe('blackjack2 hard credit checks', () => {
   });
 });
 
-describe('blackjack2 coin update behavior', () => {
-  useIsolatedBlackjackEnv();
-
-  async function setupAndJoin(userId, coins) {
-    await updateDB({
-      users: [{ user_id: userId, dailyCheckin: false, coins }],
-    });
-    const joined = await handleJoin(
-      createMockMessage({ id: userId, username: userId, content: 'join' })
-    );
-    expect(joined).to.equal(true);
-    return table.players[table.players.length - 1];
-  }
-
-  async function getDBCoins(userId) {
-    const db = await loadDB();
-    return db.users.find((u) => u.user_id === userId).coins;
-  }
-
-  it('deducts the placed bet from both player tokens and database immediately', async () => {
-    const player = await setupAndJoin('player-1', 100);
-    const channel = createMockChannel([customBetClick('player-1', '30')]);
-
-    await promptBets(channel);
-
-    expect(player.bet).to.equal(30);
-    expect(player.tokens).to.equal(70);
-    expect(await getDBCoins('player-1')).to.equal(70);
-
-    await endGame(channel);
-  });
-
-  it('deducts bet on loss when dealer hits natural 21', async () => {
-    expect(rigBlackjack('dealer-natural-21').ok).to.equal(true);
-    const player = await setupAndJoin('player-1', 100);
-    const channel = createMockChannel([betClick('player-1', 25)]);
-
-    await dealInitialCards(channel);
-
-    expect(player.tokens).to.equal(75);
-    expect(await getDBCoins('player-1')).to.equal(75);
-  });
-
-  it('deducts bet on loss when player busts', async () => {
-    expect(rigBlackjack('player-bust').ok).to.equal(true);
-    const player = await setupAndJoin('player-1', 100);
-    const channel = createMockChannel([
-      customBetClick('player-1', '30'),
-      turnClick('player-1', 'hit'),
-    ]);
-
-    await dealInitialCards(channel);
-
-    expect(player.tokens).to.equal(70);
-    expect(await getDBCoins('player-1')).to.equal(70);
-  });
-
-  it('deducts bet on loss when dealer beats player score', async () => {
-    expect(rigBlackjack('dealer-draws-on-16').ok).to.equal(true);
-    const player = await setupAndJoin('player-1', 100);
-    const channel = createMockChannel([
-      customBetClick('player-1', '20'),
-      turnClick('player-1', 'stand'),
-    ]);
-
-    await dealInitialCards(channel);
-
-    expect(player.tokens).to.equal(80);
-    expect(await getDBCoins('player-1')).to.equal(80);
-  });
-
-  it('awards net +bet (2x return of wager) on a regular win', async () => {
-    expect(rigBlackjack('dealer-bust').ok).to.equal(true);
-    const player = await setupAndJoin('player-1', 100);
-    const channel = createMockChannel([
-      betClick('player-1', 25),
-      turnClick('player-1', 'stand'),
-    ]);
-
-    await dealInitialCards(channel);
-
-    expect(player.tokens).to.equal(125);
-    expect(await getDBCoins('player-1')).to.equal(125);
-  });
-
-  it('awards net +1.5x bet (2.5x return of wager) on a player natural 21', async () => {
-    expect(rigBlackjack('player-natural-21').ok).to.equal(true);
-    const player = await setupAndJoin('player-1', 100);
-    const channel = createMockChannel([customBetClick('player-1', '20')]);
-
-    await dealInitialCards(channel);
-
-    expect(player.tokens).to.equal(130);
-    expect(await getDBCoins('player-1')).to.equal(130);
-  });
-
-  it('refunds the bet on a natural 21 push', async () => {
-    expect(rigBlackjack('natural-21-push').ok).to.equal(true);
-    const player = await setupAndJoin('player-1', 100);
-    const channel = createMockChannel([customBetClick('player-1', '40')]);
-
-    await dealInitialCards(channel);
-
-    expect(player.tokens).to.equal(100);
-    expect(await getDBCoins('player-1')).to.equal(100);
-  });
-
-  it('refunds the bet on a regular push during settlement', async () => {
-    const player = await setupAndJoin('player-1', 100);
-    const channel = createMockChannel([customBetClick('player-1', '30')]);
-
-    await promptBets(channel);
-    expect(await getDBCoins('player-1')).to.equal(70);
-
-    player.hand = [new Card(10, 'hearts'), new Card(7, 'spades')];
-    player.score = 17;
-    dealer.hand = [new Card(10, 'clubs'), new Card(7, 'diamonds')];
-    dealer.score = 17;
-
-    await settleAndDisplayResults(channel);
-
-    expect(player.tokens).to.equal(100);
-    expect(await getDBCoins('player-1')).to.equal(100);
-
-    await endGame(channel);
-  });
-
-  it('deducts the split bet and settles winning split hands accurately', async () => {
-    expect(rigBlackjack('split').ok).to.equal(true);
-    const player = await setupAndJoin('player-1', 100);
-    const channel = createMockChannel([
-      customBetClick('player-1', '20'),
-      turnClick('player-1', 'split'),
-      turnClick('player-1', 'stand'),
-      turnClick('player-1', 'stand'),
-    ]);
-
-    await dealInitialCards(channel);
-
-    expect(player.tokens).to.equal(140);
-    expect(await getDBCoins('player-1')).to.equal(140);
-  });
-
-  it('settles mixed split hand outcomes (one win, one loss) to net 0', async () => {
-    const player = await setupAndJoin('player-1', 100);
-    const channel = createMockChannel([
-      customBetClick('player-1', '20'),
-      turnClick('player-1', 'split'),
-      turnClick('player-1', 'stand'),
-      turnClick('player-1', 'stand'),
-    ]);
-
-    await promptBets(channel);
-    expect(await getDBCoins('player-1')).to.equal(80);
-
-    player.hand = [new Card(8, 'hearts'), new Card(8, 'spades')];
-    player.score = 16;
-    await playPlayerTurns(channel);
-    expect(await getDBCoins('player-1')).to.equal(60);
-
-    // Override split hand scores so Hand 1 beats dealer (19 > 18) and Hand 2 loses (17 < 18)
-    player.splitHands[0].cards = [new Card(10, 'hearts'), new Card(9, 'spades')];
-    player.splitHands[0].score = 19;
-    player.splitHands[1].cards = [new Card(10, 'clubs'), new Card(7, 'diamonds')];
-    player.splitHands[1].score = 17;
-    dealer.hand = [new Card(10, 'diamonds'), new Card(8, 'clubs')];
-    dealer.score = 18;
-
-    await settleAndDisplayResults(channel);
-
-    expect(player.tokens).to.equal(100);
-    expect(await getDBCoins('player-1')).to.equal(100);
-
-    await endGame(channel);
-  });
-});
-
-describe('blackjack2 win and loss database updates', () => {
+describe('blackjack2 coin, payout, and win/loss updates', () => {
   useIsolatedBlackjackEnv();
 
   async function seedAndJoinPlayers(userConfigs, topLevelExtra = {}) {
@@ -712,11 +551,18 @@ describe('blackjack2 win and loss database updates', () => {
       turnClick('player-1', 'stand'),
     ]);
 
-    await promptBets(channel);
     const player = table.players[0];
+    const startingTokens = player.tokens;
+
+    await promptBets(channel);
+    expect(player.tokens).to.equal(startingTokens - bet);
+    expect((await getDBUser('player-1')).coins).to.equal(startingTokens - bet);
+
     player.hand = [new Card(8, 'hearts'), new Card(8, 'spades')];
     player.score = 16;
     await playPlayerTurns(channel);
+    expect(player.tokens).to.equal(startingTokens - bet * 2);
+    expect((await getDBUser('player-1')).coins).to.equal(startingTokens - bet * 2);
 
     player.splitHands = hands.map((h) => ({
       cards: h.cards,
@@ -728,11 +574,14 @@ describe('blackjack2 win and loss database updates', () => {
 
     await settleAndDisplayResults(channel);
     await endGame(channel);
+    return player;
   }
 
-  it('records 1 win on a regular win and leaves losses untouched', async () => {
+  it('awards 2x wager and records 1 win on a regular win without touching losses', async () => {
     expect(rigBlackjack('dealer-bust').ok).to.equal(true);
-    await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 100 }]);
+    const [player] = await seedAndJoinPlayers([
+      { user_id: 'player-1', dailyCheckin: false, coins: 100 },
+    ]);
     const channel = createMockChannel([
       betClick('player-1', 25),
       turnClick('player-1', 'stand'),
@@ -741,13 +590,17 @@ describe('blackjack2 win and loss database updates', () => {
     await dealInitialCards(channel);
 
     const user = await getDBUser('player-1');
+    expect(player.tokens).to.equal(125);
+    expect(user.coins).to.equal(125);
     expect(user.wins).to.equal(1);
     expect(user.losses).to.equal(undefined);
   });
 
-  it('records 1 loss when the player busts or loses to the dealer', async () => {
+  it('deducts bet and records 1 loss when the player busts or loses to the dealer', async () => {
     expect(rigBlackjack('player-bust').ok).to.equal(true);
-    await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 100 }]);
+    const [playerRound1] = await seedAndJoinPlayers([
+      { user_id: 'player-1', dailyCheckin: false, coins: 100 },
+    ]);
     await dealInitialCards(
       createMockChannel([
         customBetClick('player-1', '20'),
@@ -756,11 +609,14 @@ describe('blackjack2 win and loss database updates', () => {
     );
 
     let user = await getDBUser('player-1');
+    expect(playerRound1.tokens).to.equal(80);
+    expect(user.coins).to.equal(80);
     expect(user.losses).to.equal(1);
     expect(user.wins).to.equal(undefined);
 
     expect(rigBlackjack('dealer-draws-on-16').ok).to.equal(true);
     await handleJoin(createMockMessage({ id: 'player-1', username: 'player-1', content: 'join' }));
+    const playerRound2 = table.players[0];
     await dealInitialCards(
       createMockChannel([
         customBetClick('player-1', '20'),
@@ -769,18 +625,22 @@ describe('blackjack2 win and loss database updates', () => {
     );
 
     user = await getDBUser('player-1');
+    expect(playerRound2.tokens).to.equal(60);
+    expect(user.coins).to.equal(60);
     expect(user.losses).to.equal(2);
     expect(user.wins).to.equal(undefined);
   });
 
-  it('leaves wins and losses unchanged on a regular push', async () => {
-    await seedAndJoinPlayers([
+  it('deducts bet on prompt, refunds on regular push, and leaves wins and losses unchanged', async () => {
+    const [player] = await seedAndJoinPlayers([
       { user_id: 'player-1', dailyCheckin: false, coins: 100, wins: 1, losses: 1 },
     ]);
     const channel = createMockChannel([customBetClick('player-1', '30')]);
 
     await promptBets(channel);
-    const player = table.players[0];
+    expect(player.tokens).to.equal(70);
+    expect((await getDBUser('player-1')).coins).to.equal(70);
+
     player.hand = [new Card(10, 'hearts'), new Card(7, 'spades')];
     player.score = 17;
     dealer.hand = [new Card(10, 'clubs'), new Card(7, 'diamonds')];
@@ -790,13 +650,15 @@ describe('blackjack2 win and loss database updates', () => {
     await endGame(channel);
 
     const user = await getDBUser('player-1');
+    expect(player.tokens).to.equal(100);
+    expect(user.coins).to.equal(100);
     expect(user.wins).to.equal(1);
     expect(user.losses).to.equal(1);
   });
 
-  it('records 1 win on natural 21 without double-counting when another player continues', async () => {
+  it('awards 2.5x payout and records 1 win on natural 21 without double-counting when another player continues', async () => {
     expect(rigBlackjack('player-natural-21').ok).to.equal(true);
-    await seedAndJoinPlayers([
+    const [p1, p2] = await seedAndJoinPlayers([
       { user_id: 'player-1', dailyCheckin: false, coins: 100 },
       { user_id: 'player-2', dailyCheckin: false, coins: 100 },
     ]);
@@ -810,17 +672,19 @@ describe('blackjack2 win and loss database updates', () => {
 
     const user1 = await getDBUser('player-1');
     const user2 = await getDBUser('player-2');
+    expect(p1.tokens).to.equal(130);
     expect(user1.wins).to.equal(1);
     expect(user1.losses).to.equal(undefined);
     expect(user1.coins).to.equal(130);
+    expect(p2.tokens).to.equal(120);
     expect(user2.wins).to.equal(1);
     expect(user2.losses).to.equal(undefined);
     expect(user2.coins).to.equal(120);
   });
 
-  it('records a loss for every player when the dealer hits natural 21 and no player does', async () => {
+  it('deducts bets and records a loss for every player when the dealer hits natural 21 and no player does', async () => {
     expect(rigBlackjack('dealer-natural-21').ok).to.equal(true);
-    await seedAndJoinPlayers([
+    const [p1, p2] = await seedAndJoinPlayers([
       { user_id: 'player-1', dailyCheckin: false, coins: 100 },
       { user_id: 'player-2', dailyCheckin: false, coins: 100 },
     ]);
@@ -833,15 +697,19 @@ describe('blackjack2 win and loss database updates', () => {
 
     const user1 = await getDBUser('player-1');
     const user2 = await getDBUser('player-2');
+    expect(p1.tokens).to.equal(80);
+    expect(user1.coins).to.equal(80);
     expect(user1.losses).to.equal(1);
     expect(user1.wins).to.equal(undefined);
+    expect(p2.tokens).to.equal(80);
+    expect(user2.coins).to.equal(80);
     expect(user2.losses).to.equal(1);
     expect(user2.wins).to.equal(undefined);
   });
 
-  it('does not change natural-21 push records while recording losses for other players', async () => {
+  it('refunds natural-21 push without changing records while deducting and recording losses for other players', async () => {
     expect(rigBlackjack('natural-21-push').ok).to.equal(true);
-    await seedAndJoinPlayers([
+    const [p1, p2] = await seedAndJoinPlayers([
       { user_id: 'player-1', dailyCheckin: false, coins: 100 },
       { user_id: 'player-2', dailyCheckin: false, coins: 100 },
     ]);
@@ -854,17 +722,21 @@ describe('blackjack2 win and loss database updates', () => {
 
     const user1 = await getDBUser('player-1');
     const user2 = await getDBUser('player-2');
+    expect(p1.tokens).to.equal(100);
     expect(user1.wins).to.equal(undefined);
     expect(user1.losses).to.equal(undefined);
     expect(user1.coins).to.equal(100);
+    expect(p2.tokens).to.equal(75);
     expect(user2.wins).to.equal(undefined);
     expect(user2.losses).to.equal(1);
     expect(user2.coins).to.equal(75);
   });
 
-  it('counts both winning split hands as 2 individual wins', async () => {
+  it('settles both winning split hands and counts them as 2 individual wins', async () => {
     expect(rigBlackjack('split').ok).to.equal(true);
-    await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 100 }]);
+    const [player] = await seedAndJoinPlayers([
+      { user_id: 'player-1', dailyCheckin: false, coins: 100 },
+    ]);
     const channel = createMockChannel([
       customBetClick('player-1', '20'),
       turnClick('player-1', 'split'),
@@ -875,6 +747,7 @@ describe('blackjack2 win and loss database updates', () => {
     await dealInitialCards(channel);
 
     const user = await getDBUser('player-1');
+    expect(player.tokens).to.equal(140);
     expect(user.wins).to.equal(2);
     expect(user.losses).to.equal(undefined);
     expect(user.coins).to.equal(140);
@@ -883,7 +756,7 @@ describe('blackjack2 win and loss database updates', () => {
   it('counts both losing split hands (bust and lower score) as 2 individual losses', async () => {
     await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 100 }]);
 
-    await runSplitSettlement({
+    const player = await runSplitSettlement({
       hands: [
         { cards: [new Card(8, 'hearts'), new Card(6, 'clubs'), new Card(10, 'spades')], score: 24 },
         { cards: [new Card(8, 'spades'), new Card(9, 'diamonds')], score: 17 },
@@ -893,15 +766,16 @@ describe('blackjack2 win and loss database updates', () => {
     });
 
     const user = await getDBUser('player-1');
+    expect(player.tokens).to.equal(60);
     expect(user.wins).to.equal(undefined);
     expect(user.losses).to.equal(2);
     expect(user.coins).to.equal(60);
   });
 
-  it('counts a mixed split (1 win, 1 loss) as 1 win and 1 loss', async () => {
+  it('deducts split bet immediately and settles mixed split (1 win, 1 loss) to net 0 with 1 win and 1 loss', async () => {
     await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 100 }]);
 
-    await runSplitSettlement({
+    const player = await runSplitSettlement({
       hands: [
         { cards: [new Card(10, 'hearts'), new Card(9, 'spades')], score: 19 },
         { cards: [new Card(10, 'clubs'), new Card(7, 'diamonds')], score: 17 },
@@ -911,6 +785,7 @@ describe('blackjack2 win and loss database updates', () => {
     });
 
     const user = await getDBUser('player-1');
+    expect(player.tokens).to.equal(100);
     expect(user.wins).to.equal(1);
     expect(user.losses).to.equal(1);
     expect(user.coins).to.equal(100);
@@ -931,6 +806,7 @@ describe('blackjack2 win and loss database updates', () => {
     let user = await getDBUser('player-1');
     expect(user.wins).to.equal(1);
     expect(user.losses).to.equal(undefined);
+    expect(user.coins).to.equal(120);
 
     await handleJoin(createMockMessage({ id: 'player-1', username: 'player-1', content: 'join' }));
     await runSplitSettlement({
@@ -945,22 +821,29 @@ describe('blackjack2 win and loss database updates', () => {
     user = await getDBUser('player-1');
     expect(user.wins).to.equal(1);
     expect(user.losses).to.equal(1);
+    expect(user.coins).to.equal(100);
   });
 
-  it('counts every hand individually across more than two split hands', async () => {
-    await seedAndJoinPlayers([{ user_id: 'player-1', dailyCheckin: false, coins: 120 }]);
+  it('settles and counts every hand individually across more than two split hands', async () => {
+    const [player] = await seedAndJoinPlayers([
+      { user_id: 'player-1', dailyCheckin: false, coins: 60 },
+    ]);
+    const channel = createMockChannel();
+    player.bet = 20;
+    player.splitHands = [
+      { cards: [new Card(10, 'hearts'), new Card(10, 'spades')], score: 20, bet: 20 },
+      { cards: [new Card(10, 'clubs'), new Card(9, 'diamonds')], score: 19, bet: 20 },
+      { cards: [new Card(10, 'spades'), new Card(6, 'hearts')], score: 16, bet: 20 },
+    ];
+    dealer.hand = [new Card(10, 'diamonds'), new Card(8, 'clubs')];
+    dealer.score = 18;
 
-    await runSplitSettlement({
-      hands: [
-        { cards: [new Card(10, 'hearts'), new Card(10, 'spades')], score: 20 },
-        { cards: [new Card(10, 'clubs'), new Card(9, 'diamonds')], score: 19 },
-        { cards: [new Card(10, 'spades'), new Card(6, 'hearts')], score: 16 },
-      ],
-      dealerCards: [new Card(10, 'diamonds'), new Card(8, 'clubs')],
-      dealerScore: 18,
-    });
+    await settleAndDisplayResults(channel);
+    await endGame(channel);
 
     const user = await getDBUser('player-1');
+    expect(player.tokens).to.equal(140);
+    expect(user.coins).to.equal(140);
     expect(user.wins).to.equal(2);
     expect(user.losses).to.equal(1);
   });
@@ -1031,24 +914,59 @@ describe('blackjack2 button UI and collector behavior', () => {
     ]);
   });
 
-  it('builds turn buttons with Split enabled only when splittable and affordable', () => {
-    const disabledSplit = buildTurnRows({ canSplit: false })[0]
-      .toJSON()
-      .components.map((b) => [b.label, b.custom_id, !!b.disabled]);
-    const enabledSplit = buildTurnRows({ canSplit: true })[0]
-      .toJSON()
-      .components.map((b) => [b.label, b.custom_id, !!b.disabled]);
+  it('enables the Split turn button only when the hand is splittable and affordable', async () => {
+    const nonPair = new Player('player-1');
+    nonPair.bet = 20;
+    nonPair.tokens = 100;
+    nonPair.hand = [new Card(10, 'hearts'), new Card(7, 'spades')];
+    nonPair.score = 17;
 
-    expect(disabledSplit).to.deep.equal([
+    const unaffordablePair = new Player('player-2');
+    unaffordablePair.bet = 20;
+    unaffordablePair.tokens = 15;
+    unaffordablePair.hand = [new Card(12, 'hearts'), new Card(13, 'spades')];
+    unaffordablePair.score = 20;
+
+    const affordablePair = new Player('player-3');
+    affordablePair.bet = 20;
+    affordablePair.tokens = 20;
+    affordablePair.hand = [new Card(8, 'hearts'), new Card(8, 'spades')];
+    affordablePair.score = 16;
+
+    table.players.push(nonPair, unaffordablePair, affordablePair);
+
+    const channel = createMockChannel([
+      turnClick('player-1', 'stand'),
+      turnClick('player-2', 'stand'),
+      turnClick('player-3', 'stand'),
+    ]);
+
+    await playPlayerTurns(channel);
+
+    const turnButtons = getAllPayloads(channel)
+      .filter((p) => p.components?.length === 1)
+      .map((p) =>
+        p.components[0].toJSON().components.map((b) => [b.label, b.custom_id, !!b.disabled])
+      );
+
+    expect(turnButtons).to.have.lengthOf(3);
+    expect(turnButtons[0]).to.deep.equal([
       ['Hit', 'bj:turn:hit', false],
       ['Stand', 'bj:turn:stand', false],
       ['Split', 'bj:turn:split', true],
     ]);
-    expect(enabledSplit).to.deep.equal([
+    expect(turnButtons[1]).to.deep.equal([
+      ['Hit', 'bj:turn:hit', false],
+      ['Stand', 'bj:turn:stand', false],
+      ['Split', 'bj:turn:split', true],
+    ]);
+    expect(turnButtons[2]).to.deep.equal([
       ['Hit', 'bj:turn:hit', false],
       ['Stand', 'bj:turn:stand', false],
       ['Split', 'bj:turn:split', false],
     ]);
+
+    await endGame(channel);
   });
 
   it('attaches bet and turn buttons during prompts and clears components at round end', async () => {
@@ -1159,7 +1077,8 @@ describe('blackjack2 button UI and collector behavior', () => {
     });
     await handleMessage(rigMsg);
     expect(getBlackjackRig()?.scenario).to.equal('dealer-bust');
-    expect(rigMsg.replies[0]).to.include('Start Blackjack');
+    expect(rigMsg.replies).to.have.lengthOf(1);
+    expect(rigMsg.replies[0]).to.include('dealer-bust');
   });
 });
 
