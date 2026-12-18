@@ -2,7 +2,8 @@ import {
     ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, MessageFlags,
     ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
-
+import { Card } from '../cards/Card.js';
+import { HandRank, Tier } from './handRank.js';
 // =====================================================================================
 // POKER UI: the Discord buttons, menus and popups for one human player's turn.
 //
@@ -19,6 +20,121 @@ import {
 export const TURN_MS = 60_000;
 
 export const discordUI = { getAction: askAction, getDiscards: askDiscards };
+
+const rankNames = {
+    2: 'Twos',
+    3: 'Threes',
+    4: 'Fours',
+    5: 'Fives',
+    6: 'Sixes',
+    7: 'Sevens',
+    8: 'Eights',
+    9: 'Nines',
+    10: 'Tens',
+    11: 'Jacks',
+    12: 'Queens',
+    13: 'Kings',
+    14: 'Aces'
+};
+
+function describeHand(hand) {
+    const rank = new HandRank(hand);
+    const cards = rank.cards;
+
+    switch (rank.tier) {
+        case Tier.PAIR:
+            return `One Pair - ${rankNames[cards[0].rank]}`;
+
+        case Tier.TWO_PAIR:
+            return `Two Pair - ${rankNames[cards[0].rank]} and ${rankNames[cards[2].rank]}`;
+
+        case Tier.TRIPLES:
+            return `Three of a Kind - ${rankNames[cards[0].rank]}`;
+
+        case Tier.FULL_HOUSE:
+            return `Full House - ${rankNames[cards[0].rank]} over ${rankNames[cards[3].rank]}`;
+
+        case Tier.QUADS:
+            return `Four of a Kind - ${rankNames[cards[0].rank]}`;
+
+        case Tier.HIGH_CARD:
+            return `High Card - ${cards[0].rankLabel}`;
+        
+        case Tier.STRAIGHT:
+            return `Straight - ${cards[0].rankLabel} High`;
+        
+        case Tier.FLUSH:
+            return `Flush - ${cards[0].rankLabel} High`;
+        
+        case Tier.STRAIGHT_FLUSH:
+            return `Straight Flush - ${cards[0].rankLabel} High`;
+        
+        case Tier.ROYAL_FLUSH:
+            return 'Royal Flush';
+        
+        default:
+            return rank.tier.name;
+    }
+}
+
+function ordinal(num) {
+    const ones = num%10;
+
+    switch(ones) {
+        case 1: return num + 'st';
+        case 2: return num + 'nd';
+        case 3: return num + 'rd';
+        default: return num + 'th';
+    }
+}
+
+export function formatResults(result) {
+    const lines = ['**Round Results**\n'];
+
+    const active = result.players.filter(p => p.hand !== null);
+    const folded = result.players.filter(p => p.folded);
+
+    if (active.length === 0) {
+        const winner = result.players.find(p => !p.folded);
+    
+        lines.push(`**1st - ${winner.name}**`);
+        lines.push('Won by everyone else folding.');
+        lines.push('');
+    }
+
+    active.sort((a, b) =>
+        HandRank.compare(new HandRank(b.hand), new HandRank(a.hand))
+    );
+
+    let placement = 1;
+
+    for (let i=0; i<active.length; ++i) {
+        const player = active[i];
+
+        if (i>0) {
+            const previous = new HandRank(active[i-1].hand);
+            const current = new HandRank(player.hand);
+
+            if (HandRank.compare(previous, current) !== 0) {
+                placement = i+1;
+            }
+        }
+
+        const cards = Card.sortByRank(player.hand).join(' ');
+        const description = describeHand(player.hand);
+
+        lines.push(`**${ordinal(placement)}. ${player.name}**`);
+        lines.push(cards);
+        lines.push(description);
+        lines.push('');
+    }
+
+    for (const player of folded) {
+        lines.push(`${player.name} - Folded`);
+    }
+
+    return lines.join('\n');
+}
 
 // ---------- betting turn ----------
 
@@ -149,7 +265,7 @@ async function privateTurn(channel, player, { label, panel, onPanelClick, fallba
 
 // ---------- building the messages (exported so tests can check them) ----------
 
-export const handLine = hand => `**Your hand:** ${hand.map(String).join('  ')}`;
+export const handLine = hand => `**Your hand:** ${Card.sortByRank(hand).map(String).join('  ')}`;
 
 export function actionText(view) {
     const owe = view.canCheck ? 'nothing to call' : `${view.toCall} to call`;
@@ -199,7 +315,10 @@ export function discardRows(view) {
         .setPlaceholder(`Cards to swap (up to ${view.maxDiscard})`)
         .setMinValues(1)
         .setMaxValues(view.maxDiscard)
-        .addOptions(view.hand.map((card, k) => ({ label: `${k + 1}. ${card}`, value: String(k) })));
+        .addOptions(Card.sortByRank(view.hand).map((card, k) => ({
+            label: `${k + 1}. ${card}`,
+            value: String(view.hand.indexOf(card))
+        })));
     return [row(menu), row(button('poker:keep', 'Keep all 5', ButtonStyle.Secondary))];
 }
 
