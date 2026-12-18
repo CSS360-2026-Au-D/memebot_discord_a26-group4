@@ -38,6 +38,12 @@ const commands = [
     new SlashCommandBuilder()
     .setName("help")
     .setDescription("See what how the bot works and how to play the games")
+    .toJSON(),
+    new SlashCommandBuilder()
+    .setName("transfer")
+    .setDescription("Send coins to another user")
+    .addUserOption((o) => o.setName("user").setDescription("Who to send coins to").setRequired(true))
+    .addIntegerOption((o) => o.setName("amount").setDescription("How many coins").setRequired(true).setMinValue(1))
     .toJSON()
 ];
 const rest = new REST({version:"10"}).setToken(process.env.TOKEN);
