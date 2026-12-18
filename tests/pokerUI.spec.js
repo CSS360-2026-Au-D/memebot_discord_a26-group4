@@ -96,7 +96,7 @@ async function openPanel(channel) {
 describe('Poker UI Unit Tests', () => {
   it('checks the panel text shows the hand, pot and amount to call', () => {
     const text = actionText(owesView);
-    expect(text).to.include('A♠  K♥  7♣  7♦  2♠');
+    expect(text).to.include('2♠  7♣  7♦  K♥  A♠');
     expect(text).to.include('Pot: 15 · Your coins: 95 · 5 to call');
     expect(actionText({ ...owesView, error: 'illegal action, try again' })).to.include('⚠️ illegal action');
   });
@@ -129,7 +129,7 @@ describe('Poker UI Unit Tests', () => {
     const [menuRow, keepRow] = discardRows({ hand, maxDiscard: 3 }).map(r => r.toJSON());
     const menu = menuRow.components[0];
     expect(menu.options.map(o => [o.label, o.value])).to.deep.equal([
-      ['1. A♠', '0'], ['2. K♥', '1'], ['3. 7♣', '2'], ['4. 7♦', '3'], ['5. 2♠', '4'],
+      ['1. 2♠', '4'], ['2. 7♣', '2'], ['3. 7♦', '3'], ['4. K♥', '1'], ['5. A♠', '0'],
     ]);
     expect([menu.min_values, menu.max_values]).to.deep.equal([1, 3]);
     expect(keepRow.components[0].label).to.equal('Keep all 5');

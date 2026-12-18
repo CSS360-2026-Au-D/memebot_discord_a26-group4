@@ -1,4 +1,5 @@
 import { Deck } from '../cards/Deck.js';
+import { Card } from '../cards/Card.js'
 import { HandRank } from './handRank.js';
 
 const HAND_SIZE = 5;
@@ -198,7 +199,7 @@ function awardPots(seats, dealer, announce) {
 
     const ranks = new Map(alive.map(p => [p, new HandRank(p.hand)]));
     if (alive.length > 1) {
-        for (const p of alive) announce(`${p.name} shows ${p.hand.join(' ')} (${ranks.get(p).tier.name})`);
+        for (const p of alive) announce(`${p.name} shows ${Card.sortByRank(p.hand).join(' ')} (${ranks.get(p).tier.name})`);
     }
 
     // levels come only from players still in; folded chips just sit in whichever slice they reach

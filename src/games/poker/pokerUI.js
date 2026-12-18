@@ -2,7 +2,7 @@ import {
     ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, MessageFlags,
     ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
-
+import { Card } from '../cards/Card.js';
 // =====================================================================================
 // POKER UI: the Discord buttons, menus and popups for one human player's turn.
 //
@@ -149,7 +149,7 @@ async function privateTurn(channel, player, { label, panel, onPanelClick, fallba
 
 // ---------- building the messages (exported so tests can check them) ----------
 
-export const handLine = hand => `**Your hand:** ${hand.map(String).join('  ')}`;
+export const handLine = hand => `**Your hand:** ${Card.sortByRank(hand).map(String).join('  ')}`;
 
 export function actionText(view) {
     const owe = view.canCheck ? 'nothing to call' : `${view.toCall} to call`;
@@ -199,7 +199,10 @@ export function discardRows(view) {
         .setPlaceholder(`Cards to swap (up to ${view.maxDiscard})`)
         .setMinValues(1)
         .setMaxValues(view.maxDiscard)
-        .addOptions(view.hand.map((card, k) => ({ label: `${k + 1}. ${card}`, value: String(k) })));
+        .addOptions(Card.sortByRank(view.hand).map((card, k) => ({
+            label: `${k + 1}. ${card}`,
+            value: String(view.hand.indexOf(card))
+        })));
     return [row(menu), row(button('poker:keep', 'Keep all 5', ButtonStyle.Secondary))];
 }
 
