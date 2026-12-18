@@ -3,16 +3,52 @@
 //   playerIds  - Discord user IDs of everyone in the room (host first)
 //   onFinish() - call when the game ends; it brings the room panel back
 //   room       - the room object
-//
-// Blackjack is still a placeholder until it's finished.
-// To plug one in: import its start function and replace the stub below.
 
+import { startBlackjackGame } from '../blackjack/blackjack2.js';
 import { startPokerGame } from '../poker/pokerSlash.js';
- 
-const stub = (name) => async (channel, playerIds, onFinish) => {
-  await channel.send(`🚧 **${name}** isn't ready yet. Players: ${playerIds.map(id => `<@${id}>`).join(', ')}`);
+
+/**
+ * Resolves Discord user/member profiles for room player IDs.
+ * Prefers guild member display names when available and falls back to client.users.fetch.
+ * @param {import('discord.js').TextBasedChannel} channel
+ * @param {string[]} playerIds
+ * @returns {Promise<Array<{ id: string, username: string, displayName: string, bot: boolean }>>}
+ */
+async function resolveRoomUsers(channel, playerIds) {
+  return Promise.all(
+    playerIds.map(async (id) => {
+      const member = await channel.guild?.members?.fetch?.(id).catch(() => null);
+      if (member) {
+        return {
+          id,
+          username: member.user?.username ?? member.displayName ?? id,
+          displayName: member.displayName ?? member.user?.displayName ?? member.user?.username ?? id,
+          bot: member.user?.bot ?? false,
+        };
+      }
+      const user = await channel.client.users.fetch(id);
+      return {
+        id: user.id ?? id,
+        username: user.username ?? id,
+        displayName: user.displayName ?? user.username ?? id,
+        bot: user.bot ?? false,
+      };
+    })
+  );
+}
+
+// Plays one round of blackjack with everyone in the room, then brings the room panel back.
+// Errors are caught here and NOT re-thrown so rooms.js does not invoke onFinish() twice.
+async function startBlackjack(channel, playerIds, onFinish) {
+  try {
+    const users = await resolveRoomUsers(channel, playerIds);
+    await startBlackjackGame(channel, users);
+  } catch (err) {
+    console.error('[blackjack]', err);
+    await channel.send('Blackjack round cancelled because of an error.').catch(() => {});
+  }
   onFinish();
-};
+}
 
 // Plays one hand of poker with everyone in the room, then brings the room panel back.
 // startPokerGame wants discord.js User objects (it reads .username), so look them up from the IDs.
@@ -33,8 +69,8 @@ async function startPoker(channel, playerIds, onFinish, room, ui) {
   }
   onFinish();
 }
- 
+
 export const games = {
-  blackjack: { label: 'Start Blackjack', start: stub('Blackjack') },
+  blackjack: { label: 'Start Blackjack', start: startBlackjack },
   poker:     { label: 'Start Poker',     start: startPoker },
 };

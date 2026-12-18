@@ -5,10 +5,6 @@ const commands = [
     .setName("badger-den")
     .setDescription("Open the Badger Den")
     .toJSON(),
-     new SlashCommandBuilder()
-    .setName("blackjack")
-    .setDescription("Play a game of blackjack against the bot")
-    .toJSON(),
     new SlashCommandBuilder()
     .setName("poker")
     .setDescription("Play a game of poker against the bot")

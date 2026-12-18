@@ -217,7 +217,7 @@ export function createScenarioDeck(scenarioInput, playerCount = 1) {
 export function formatRigHelp() {
   const lines = listRigScenarios().map(({ name, description }) => `• \`${name}\` — ${description}`);
   return [
-    '**Blackjack Rig Commands** (run before opening/starting a game):',
+    '**Blackjack Rig Commands** (run before clicking **Start Blackjack** in Badger Den):',
     '• `rig blackjack <scenario>` — arm a test scenario',
     '• `rig blackjack status` / `clear` — check or clear the armed rig',
     '',

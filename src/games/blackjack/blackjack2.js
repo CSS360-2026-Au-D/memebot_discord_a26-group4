@@ -3,6 +3,12 @@ import { Deck } from '../cards/Deck.js';
 import { Player } from '../player.js';
 import { loadDB, updateDB, createUser, recordGameResult } from '../../helpers/manDataBase.js';
 import {
+  buildBetRows,
+  buildTurnRows,
+  awaitBetInput,
+  awaitTurnAction,
+} from './blackjackUI.js';
+import {
   RIG_SCENARIOS,
   normalizeScenarioName,
   resolveScenario,
@@ -22,6 +28,7 @@ export {
 };
 
 const MIN_BET = 10;
+const MAX_BET_ATTEMPTS = 3;
 const MAX_EVENT_LOG = 10;
 
 /**
@@ -118,7 +125,7 @@ function buildTurnSection() {
 }
 
 /**
- * Sends or edits the active blackjack2 game embed with the latest event and table state.
+ * Sends or edits the active blackjack2 game embed with the latest event, table state, and components.
  * @param {import('discord.js').TextBasedChannel} channel
  * @param {object} [options]
  * @param {string} [options.title]
@@ -126,11 +133,12 @@ function buildTurnSection() {
  * @param {string} [options.event]
  * @param {string} [options.prompt]
  * @param {string} [options.footer]
+ * @param {import('discord.js').ActionRowBuilder[]} [options.components=[]]
  * @param {boolean} [options.resetLog=false]
  */
 async function updateGameEmbed(
   channel,
-  { title, color, event, prompt, footer, resetLog = false } = {}
+  { title, color, event, prompt, footer, components = [], resetLog = false } = {}
 ) {
   if (resetLog) {
     eventLog = [];
@@ -178,21 +186,56 @@ async function updateGameEmbed(
     embed.setFooter({ text: footer });
   }
 
+  const payload = { embeds: [embed], components };
+
   if (!gameMessage) {
-    gameMessage = await channel.send({ embeds: [embed] });
+    gameMessage = await channel.send(payload);
   } else {
     try {
-      await gameMessage.edit({ embeds: [embed] });
+      await gameMessage.edit(payload);
     } catch {
-      gameMessage = await channel.send({ embeds: [embed] });
+      gameMessage = await channel.send(payload);
     }
   }
 }
 
 /**
+ * Validates and adds a user to the blackjack table when eligible.
+ * @param {{ id: string, username: string, displayName?: string, bot?: boolean }} user
+ * @returns {{ ok: boolean, player?: import('../player.js').Player, message: string }}
+ */
+function addPlayerToTable({ id, username, displayName }) {
+  if (roundInProgress) {
+    return {
+      ok: false,
+      message: 'A round is already in progress. Please wait until it finishes to join.',
+    };
+  }
+
+  const alreadyJoined = table.players.some(
+    (p) => p.username === id || p.username === username
+  );
+  if (alreadyJoined) {
+    return { ok: false, message: 'You are already at the table.' };
+  }
+
+  const player = new Player(id);
+  player.displayName = displayName ?? username;
+
+  if (!Number.isFinite(player.tokens) || player.tokens < MIN_BET) {
+    return {
+      ok: false,
+      message: `${username} cannot join the table: you have ${player.tokens} credits, which is below the minimum bet of ${MIN_BET}.`,
+    };
+  }
+
+  table.players.push(player);
+  return { ok: true, player, message: `${username} joined the table.` };
+}
+
+/**
  * Handles a Discord message for joining the blackjack table.
- * Checks whether the player has enough credits for the minimum bet (10),
- * but lets them join regardless until the hard check is wired up later.
+ * Rejects players who do not have enough credits for the minimum bet (10).
  * @param {import('discord.js').Message} message
  * @returns {Promise<boolean>} True if the player joined, false otherwise.
  */
@@ -200,36 +243,13 @@ export async function handleJoin(message) {
   if (message.author.bot) return false;
   if (message.content.trim().toLowerCase() !== 'join') return false;
 
-  if (roundInProgress) {
-    await message.reply('A round is already in progress. Please wait until it finishes to join.');
-    return false;
-  }
-
-  const alreadyJoined = table.players.some(
-    (p) => p.username === message.author.id || p.username === message.author.username
-  );
-  if (alreadyJoined) {
-    await message.reply('You are already at the table.');
-    return false;
-  }
-
-  const player = new Player(message.author.id);
-  player.displayName =
-    message.member?.displayName ?? message.author.displayName ?? message.author.username;
-  const hasEnoughCredits = player.tokens >= MIN_BET;
-
-  // TODO: Wire up hard check and reject players below MIN_BET later.
-  table.players.push(player);
-
-  if (!hasEnoughCredits) {
-    await message.reply(
-      `${message.author.username} joined the table (warning: ${player.tokens} credits is below the minimum bet of ${MIN_BET}).`
-    );
-  } else {
-    await message.reply(`${message.author.username} joined the table.`);
-  }
-
-  return true;
+  const result = addPlayerToTable({
+    id: message.author.id,
+    username: message.author.username,
+    displayName: message.member?.displayName ?? message.author.displayName ?? message.author.username,
+  });
+  await message.reply(result.message);
+  return result.ok;
 }
 
 export const dealer = new Player('dealer');
@@ -358,7 +378,7 @@ export async function handleRig(message) {
   }
 
   await message.reply(
-    `Blackjack rigged for the next game: **${result.scenario}** — ${result.description}\nOpen a game with \`/blackjack\` or \`join\`, then type \`start\`.`
+    `Blackjack rigged for the next game: **${result.scenario}** — ${result.description}\nClick **Start Blackjack** in a Badger Den room to play it.`
   );
   return true;
 }
@@ -392,41 +412,88 @@ export function calculateScore(hand) {
 }
 
 /**
+ * Parses a whole non-negative integer bet amount from user input.
+ * @param {string} input
+ * @returns {number}
+ */
+function parseBetAmount(input) {
+  const trimmed = String(input ?? '').trim();
+  if (!/^\d+$/.test(trimmed)) return NaN;
+  return Number(trimmed);
+}
+
+/**
  * Prompts each player at the table to place a bet before cards are dealt.
+ * Rejects invalid bets, bets below MIN_BET, and bets exceeding the player's available credits.
+ * Removes players who cannot meet MIN_BET or fail to place a valid bet.
  * @param {import('discord.js').TextBasedChannel} channel
  * @param {number} [timeoutMs=30000]
  */
 export async function promptBets(channel, timeoutMs = 30000) {
-  for (const player of table.players) {
-    currentTurnPlayer = player;
+  for (const player of [...table.players]) {
+    await syncPlayerTokensFromDB(player);
     const name = formatPlayerName(player);
-    await updateGameEmbed(channel, {
-      title: '♠️♥️ Blackjack — Betting ♣️♦️',
-      color: 'Blurple',
-      prompt: `${name}, place your bet (minimum ${MIN_BET}, you have ${player.tokens} credits):`,
-    });
 
-    const collected = await channel.awaitMessages({
-      filter: (m) =>
-        !m.author.bot &&
-        (m.author.id === player.username || m.author.username === player.username),
-      max: 1,
-      time: timeoutMs,
-    });
-
-    const reply = collected.first();
-    const amount = reply ? Number.parseInt(reply.content.trim(), 10) : NaN;
-
-    if (!Number.isInteger(amount) || amount < MIN_BET) {
-      player.bet = MIN_BET;
+    if (!Number.isFinite(player.tokens) || player.tokens < MIN_BET) {
+      table.players = table.players.filter((p) => p !== player);
       await updateGameEmbed(channel, {
-        event: `Invalid or no bet received. Defaulting ${name}'s bet to ${MIN_BET}.`,
+        event: `${name} does not have enough credits (${player.tokens}) for the minimum bet of ${MIN_BET} and was removed from the table.`,
       });
-    } else {
+      continue;
+    }
+
+    currentTurnPlayer = player;
+    let placedBet = false;
+    let timedOut = false;
+
+    for (let attempt = 0; attempt < MAX_BET_ATTEMPTS; attempt++) {
+      await updateGameEmbed(channel, {
+        title: '♠️♥️ Blackjack — Betting ♣️♦️',
+        color: 'Blurple',
+        prompt: `${name}, place your bet (minimum ${MIN_BET}, you have ${player.tokens} credits):`,
+        components: buildBetRows(player, MIN_BET),
+      });
+
+      const rawBet = await awaitBetInput(gameMessage, player, name, timeoutMs, MIN_BET);
+      if (rawBet === null) {
+        timedOut = true;
+        await updateGameEmbed(channel, {
+          event: `No bet received from ${name}. ${name} was removed from the round.`,
+        });
+        break;
+      }
+
+      const amount = parseBetAmount(rawBet);
+      if (!Number.isInteger(amount) || amount < MIN_BET) {
+        await updateGameEmbed(channel, {
+          event: `Bet rejected for ${name}: bet must be a whole number of at least ${MIN_BET} credits.`,
+        });
+        continue;
+      }
+
+      if (amount > player.tokens) {
+        await updateGameEmbed(channel, {
+          event: `Bet rejected for ${name}: ${amount} credits exceeds your balance of ${player.tokens} credits.`,
+        });
+        continue;
+      }
+
       player.bet = amount;
+      await applyTokenDelta(player, -amount);
+      placedBet = true;
       await updateGameEmbed(channel, {
         event: `${name} placed a bet of ${player.bet} credits.`,
       });
+      break;
+    }
+
+    if (!placedBet) {
+      table.players = table.players.filter((p) => p !== player);
+      if (!timedOut) {
+        await updateGameEmbed(channel, {
+          event: `${name} failed to place a valid bet and was removed from the round.`,
+        });
+      }
     }
   }
   currentTurnPlayer = null;
@@ -484,6 +551,11 @@ export async function dealInitialCards(channel) {
 
     await promptBets(channel);
 
+    if (table.isEmpty()) {
+      await endGame(channel);
+      return;
+    }
+
     const dealOne = async (target, hideCard = false) => {
       const card = drawCardToHand(target.hand);
       target.score = calculateScore(target.hand);
@@ -526,6 +598,17 @@ export async function dealInitialCards(channel) {
   }
 }
 
+function resetTableState() {
+  table.players = [];
+  dealer.hand = [];
+  dealer.score = 0;
+  roundInProgress = false;
+  dealerHidden = true;
+  currentTurnPlayer = null;
+  gameMessage = null;
+  eventLog = [];
+}
+
 /**
  * Ends the blackjack game after a round completes and resets the table and dealer.
  * Reshuffles the shoe if fewer than 25% of cards remain or if a rigged shoe was used.
@@ -544,49 +627,125 @@ export async function endGame(channel) {
 
   await updateGameEmbed(channel, {
     event: reshuffledEvent,
-    footer: 'Game over! Type `join` to start a new game.',
+    footer: 'Game over! Use the room panel to play again.',
   });
 
-  table.players = [];
-  dealer.hand = [];
-  dealer.score = 0;
-  roundInProgress = false;
-  dealerHidden = true;
-  gameMessage = null;
-  eventLog = [];
+  resetTableState();
 }
 
 /**
- * Adds won tokens to the player's coins in dataBase.json.
- * @param {string} userId
- * @param {number} amount
+ * Starts a full Blackjack round in a Badger Den room for the provided users.
+ * Seats eligible players (>= MIN_BET), notifies about ineligible ones, and runs the round.
+ * @param {import('discord.js').TextBasedChannel} channel
+ * @param {Array<{ id: string, username: string, displayName?: string, bot?: boolean }>} users
+ * @returns {Promise<boolean>} True if a round ran, false if it could not start.
  */
-async function awardTokensToDB(userId, amount) {
+export async function startBlackjackGame(channel, users) {
+  if (roundInProgress || !table.isEmpty()) {
+    await channel.send({
+      embeds: [
+        new EmbedBuilder()
+          .setColor('Yellow')
+          .setDescription('A blackjack game is already in progress.'),
+      ],
+    });
+    return false;
+  }
+
+  const notices = [];
+  for (const user of users) {
+    if (user?.bot) continue;
+    const result = addPlayerToTable({
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName ?? user.username,
+    });
+    if (!result.ok) {
+      notices.push(result.message);
+    }
+  }
+
+  if (notices.length > 0) {
+    await channel.send({
+      embeds: [new EmbedBuilder().setColor('Yellow').setDescription(notices.join('\n'))],
+    });
+  }
+
+  if (table.isEmpty()) {
+    if (notices.length === 0) {
+      await channel.send({
+        embeds: [
+          new EmbedBuilder()
+            .setColor('Yellow')
+            .setDescription('No players at the table to deal to.'),
+        ],
+      });
+    }
+    return false;
+  }
+
+  try {
+    await dealInitialCards(channel);
+    return true;
+  } catch (err) {
+    resetTableState();
+    throw err;
+  }
+}
+
+/**
+ * Finds a user record in the loaded database by user_id or username.
+ * @param {{ users: Array<object> }} database
+ * @param {string} userId
+ * @returns {object | undefined}
+ */
+function findDBUser(database, userId) {
+  return database.users.find((u) => u.user_id === userId || u.username === userId);
+}
+
+/**
+ * Refreshes player.tokens from dataBase.json when a matching user record exists.
+ * @param {import('../player.js').Player} player
+ */
+async function syncPlayerTokensFromDB(player) {
   const database = await loadDB();
-  let user = database.users.find((u) => u.user_id === userId || u.username === userId);
+  const user = findDBUser(database, player.username);
+  if (user) {
+    player.tokens = user.coins ?? user.tokens ?? 0;
+  }
+}
+
+/**
+ * Applies a signed coin delta to the user's coins in dataBase.json, clamping at 0.
+ * @param {string} userId
+ * @param {number} delta
+ */
+async function updateTokensInDB(userId, delta) {
+  const database = await loadDB();
+  let user = findDBUser(database, userId);
   if (!user) {
     user = createUser(userId);
     database.users.push(user);
   }
-  user.coins = (user.coins ?? 0) + amount;
+  user.coins = Math.max(0, (user.coins ?? 0) + delta);
   await updateDB(database);
 }
 
 /**
- * Saves a finished game as a win or loss for /stats. A push isn't counted.
- * A failed save is logged instead of breaking a game that was already shown.
- * @param {string} userId
- * @param {'win' | 'loss' | 'push'} outcome
+ * Updates both the in-memory player tokens and dataBase.json coins by the same delta.
+ * @param {import('../player.js').Player} player
+ * @param {number} delta
  */
-async function saveGameResult(userId, outcome) {
-  await recordGameResult(userId, outcome).catch(console.error);
+async function applyTokenDelta(player, delta) {
+  player.tokens = Math.max(0, player.tokens + delta);
+  await updateTokensInDB(player.username, delta);
 }
 
 /**
  * Checks for natural 21 after the initial two-card deal.
  * - Dealer has 21 and no players do: dealer wins and each player loses.
- * - Dealer has 21 and a player does: push for that player, other players lose.
- * - Dealer does not have 21: any player with 21 wins and is removed from the table.
+ * - Dealer has 21 and a player does: push (bet refunded) for that player, other players lose.
+ * - Dealer does not have 21: any player with 21 wins 2.5x bet and is removed from the table.
  * @param {import('discord.js').TextBasedChannel} channel
  * @returns {Promise<boolean>} True if the round ended immediately (dealer had 21 or no players remain).
  */
@@ -601,20 +760,21 @@ export async function checkNatural21(channel) {
 
     const anyPlayerHas21 = table.players.some(isNatural21);
     if (!anyPlayerHas21) {
+      for (const player of table.players) {
+        await recordGameResult(player.username, 'loss');
+      }
       outcomes.push('Dealer wins! All players lose.');
     } else {
       for (const player of table.players) {
         const name = formatPlayerName(player);
         if (isNatural21(player)) {
+          await applyTokenDelta(player, player.bet);
           outcomes.push(`${name} also has natural 21 — push!`);
         } else {
+          await recordGameResult(player.username, 'loss');
           outcomes.push(`${name} loses.`);
         }
       }
-    }
-
-    for (const player of table.players) {
-      await saveGameResult(player.username, isNatural21(player) ? 'push' : 'loss');
     }
 
     await updateGameEmbed(channel, {
@@ -631,10 +791,9 @@ export async function checkNatural21(channel) {
   if (winners.length > 0) {
     const winEvents = [];
     for (const winner of winners) {
-      const payout = winner.bet * 2.5;
-      winner.tokens += payout;
-      await awardTokensToDB(winner.username, payout);
-      await saveGameResult(winner.username, 'win');
+      const payout = Math.floor(winner.bet * 2.5);
+      await applyTokenDelta(winner, payout);
+      await recordGameResult(winner.username, 'win');
       winEvents.push(
         `${formatPlayerName(winner)} has natural 21 and wins ${payout} tokens! Removed from the table.`
       );
@@ -714,25 +873,20 @@ export async function playPlayerTurns(channel, timeoutMs = 30000) {
 
       while (score < 21) {
         const splittable = canSplitPair(currentHand);
+        const additionalBet = handBets[handIndex] ?? player.bet;
+        const canAffordSplit = player.tokens >= additionalBet;
+        const canSplit = splittable && canAffordSplit;
         const handLabel = hands.length > 1 ? ` (Hand ${handIndex + 1})` : '';
-        const splitOption = splittable ? ', or `split`' : '';
 
         await updateGameEmbed(channel, {
           title: '♠️♥️ Blackjack — Player Turns ♣️♦️',
           color: 'Blurple',
-          prompt: `${name}${handLabel}: ${formatHand(currentHand)} (Score: ${score}) — type \`hit\`, \`stand\`${splitOption}:`,
+          prompt: `${name}${handLabel}: ${formatHand(currentHand)} (Score: ${score}) — choose an action:`,
+          components: buildTurnRows({ canSplit }),
         });
 
-        const collected = await channel.awaitMessages({
-          filter: (m) =>
-            !m.author.bot &&
-            (m.author.id === player.username || m.author.username === player.username),
-          max: 1,
-          time: timeoutMs,
-        });
-
-        const reply = collected.first();
-        const action = reply ? reply.content.trim().toLowerCase() : 'stand';
+        const choice = await awaitTurnAction(gameMessage, player, name, timeoutMs);
+        const action = choice ? choice.trim().toLowerCase() : 'stand';
 
         if (action === 'hit') {
           const card = drawCardToHand(currentHand);
@@ -761,12 +915,19 @@ export async function playPlayerTurns(channel, timeoutMs = 30000) {
           });
           break;
         } else if (action === 'split' && splittable) {
+          if (!canAffordSplit) {
+            await updateGameEmbed(channel, {
+              event: `${name} does not have enough credits to split (needs ${additionalBet} credits, has ${player.tokens}).`,
+            });
+            continue;
+          }
+
+          await applyTokenDelta(player, -additionalBet);
           const secondCard = currentHand.pop();
           const newHand = [secondCard];
           drawCardToHand(currentHand);
           drawCardToHand(newHand);
 
-          const additionalBet = handBets[handIndex] ?? player.bet;
           hands.splice(handIndex + 1, 0, newHand);
           handBets.splice(handIndex + 1, 0, additionalBet);
 
@@ -778,8 +939,9 @@ export async function playPlayerTurns(channel, timeoutMs = 30000) {
             event: `${name} split (additional bet: ${additionalBet} credits)! Hand ${handIndex + 1}: ${formatHand(currentHand)} (Score: ${score}) | Hand ${handIndex + 2}: ${formatHand(newHand)} (Score: ${calculateScore(newHand)}). Playing Hand ${handIndex + 1} first.`,
           });
         } else {
+          const splitOption = canSplit ? ', or Split' : '';
           await updateGameEmbed(channel, {
-            event: `Invalid action from ${name}. Please type \`hit\`, \`stand\`${splitOption}.`,
+            event: `Invalid action from ${name}. Please choose Hit, Stand${splitOption}.`,
           });
         }
       }
@@ -839,37 +1001,31 @@ export async function settleAndDisplayResults(channel) {
       { cards: player.hand, score: player.score, bet: player.bet },
     ];
 
-    let playerWon = false;
-    let playerPushed = false;
-
     for (let i = 0; i < hands.length; i++) {
       const hand = hands[i];
       const handLabel = hands.length > 1 ? ` (Hand ${i + 1})` : '';
 
       if (hand.score > 21) {
         losses += 1;
+        await recordGameResult(player.username, 'loss');
         lines.push(`${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Bust, loses.`);
       } else if (dealer.score > 21 || hand.score > dealer.score) {
         wins += 1;
-        playerWon = true;
         const payout = hand.bet * 2;
-        player.tokens += payout;
-        await awardTokensToDB(player.username, payout);
+        await applyTokenDelta(player, payout);
+        await recordGameResult(player.username, 'win');
         lines.push(
           `${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Wins ${payout} tokens!`
         );
       } else if (hand.score === dealer.score) {
-        playerPushed = true;
+        await applyTokenDelta(player, hand.bet);
         lines.push(`${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Push.`);
       } else {
         losses += 1;
+        await recordGameResult(player.username, 'loss');
         lines.push(`${name}${handLabel}: ${formatHand(hand.cards)} (${hand.score}) — Loses.`);
       }
     }
-
-    // a split round counts as one game: a win if any hand won, a push if any hand pushed, otherwise a loss
-    const outcome = playerWon ? 'win' : playerPushed ? 'push' : 'loss';
-    await saveGameResult(player.username, outcome);
   }
 
   let color = 'Yellow';
@@ -886,18 +1042,14 @@ export async function settleAndDisplayResults(channel) {
 
 /**
  * Discord messageCreate handler for blackjack2.
- * Listens for "rig blackjack ...", "join" to add players, and "start" to deal the initial cards.
+ * Listens only for "rig blackjack ..." so rigged scenarios can be armed before starting from Badger Den.
  * @param {import('discord.js').Message} message
  */
 export async function handleMessage(message) {
   if (message.author.bot) return;
 
   const content = message.content.trim().toLowerCase();
-  if (content === 'join') {
-    await handleJoin(message);
-  } else if (content === 'start') {
-    await dealInitialCards(message.channel);
-  } else if (/^rig\s+blackjack(?:\s|$)/.test(content)) {
+  if (/^rig\s+blackjack(?:\s|$)/.test(content)) {
     await handleRig(message);
   }
 }
