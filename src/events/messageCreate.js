@@ -1,6 +1,7 @@
-import { userMention } from "discord.js";
+import { userMention, PermissionFlagsBits } from "discord.js";
 import { loadDB } from "../helpers/manDataBase";
 import { Deck } from '../games/cards/Deck.js';
+
 
 const event = {
   name: "messageCreate",
@@ -12,9 +13,14 @@ const event = {
       case "!testwelcome":
         client.emit("guildMemberAdd", message.member);
         break;
-      case "!checkusers":
-        await message.reply(await getUsersReport(message.author.id));
-        break;
+        case "!checkusers":
+            if (!message.member?.permissions.has(PermissionFlagsBits.Administrator)) {
+                await message.reply("You need Administrator permission to use this command.");
+                break;
+            }
+
+            await message.reply(await getUsersReport(message.author.id));
+            break;
       case "!testdraw":{
         const newDeck = new Deck();
         newDeck.shuffle();

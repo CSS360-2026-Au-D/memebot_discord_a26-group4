@@ -1,5 +1,5 @@
 import { MessageFlags } from 'discord.js';
-import original from './blackjack.js';
+import { handleJoin } from '../games/blackjack/blackjack2.js';
 
 export default {
     name: 'interactionCreate',
@@ -8,7 +8,7 @@ export default {
 
         const fakeMessage = {
             author: interaction.user,
-            content: '!blackjack',
+            content: 'join',
             channel: interaction.channel,
             reply: async (options) => {
                 await interaction.reply(options);
@@ -17,7 +17,10 @@ export default {
         };
 
         try {
-            await original.execute(fakeMessage);
+            const joined = await handleJoin(fakeMessage);
+            if (joined) {
+                await interaction.followUp('Type `join` to add more players or `start` to deal the cards.');
+            }
         } catch (err) {
             console.error(err);
             const msg = { content: 'Something went wrong.', flags: MessageFlags.Ephemeral };
