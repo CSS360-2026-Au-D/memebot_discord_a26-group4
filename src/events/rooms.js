@@ -33,6 +33,15 @@ async function closeRoom(room) {
   await room.channel.delete().catch(() => {});
 }
 
+async function refreshPanel(room) {
+  if (!room.panelMessage || room.busy) return;
+  try {
+    await room.panelMessage.edit(panel(room));
+  } catch (err) {
+    console.error('[rooms] could not update the panel:', err.message);
+  }
+}
+
 export default {
   name: 'interactionCreate',
   async execute(interaction) {
@@ -66,7 +75,7 @@ export default {
         room.timer = setTimeout(() => closeRoom(room), IDLE_MS);
         rooms.set(channel.id, room);
 
-        await channel.send(panel(room));
+     room.panelMessage = await channel.send(panel(room));
         return interaction.editReply(
           `Room created: ${channel}\nPassword: **${room.password}**\nShare it with the people you want to play with.`
         );
@@ -111,6 +120,7 @@ export default {
       room.members.add(uid);
       room.timer.refresh();
       await room.channel.send(`<@${uid}> joined the room!`);
+       refreshPanel(room);
       return interaction.reply(ephemeral(`You're in! Head to ${room.channel}.`));
     }
 
@@ -129,7 +139,9 @@ export default {
       const onFinish = () => {
         room.busy = false;
         room.timer.refresh();
-        room.channel.send(panel(room)).catch(console.error);
+        room.channel.send(panel(room))
+          .then((msg) => { room.panelMessage = msg; })
+          .catch(console.error);
       };
       try {
         return await game.start(room.channel, [...room.members], onFinish, room);
