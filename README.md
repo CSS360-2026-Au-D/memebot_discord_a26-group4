@@ -34,6 +34,7 @@ Everyone needs coins to play. New players start with 0, so check in first.
 | `start` | Deals a blackjack hand for everyone at the table |
 | `hit` / `stand` / `split` | Your move on your blackjack turn (typed in chat) |
 | `/stats` or `/stats user:@someone` | Shows a player card: coins, wins/losses, win rate and today's check-in |
+| `/leaderboard type:Coins` or `type:Win/Loss` | Top 10 players by coins, or by win rate (needs 5+ finished games), plus your own rank in the footer |
 | `!checkusers` | Lists players in the database with their coins, W/L and check-in status (server-admin only) |
 
 ## Tech Stack
@@ -141,6 +142,7 @@ src/
     blackjack2.js         blackjack chat commands (join, start)
     blackjackSlash.js     /blackjack (joins the table)
     statsSlash.js         /stats (player card)
+    leaderboardSlash.js   /leaderboard (coins and win/loss rankings)
     messageCreate.js      ! text commands (!checkusers, ...)
     guildMemberAdd.js     welcome message, adds new members to the database
     ready.js              startup: check-ins and daily reset schedule
