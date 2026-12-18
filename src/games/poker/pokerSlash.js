@@ -1,6 +1,6 @@
 import { playPoker, MIN_PLAYERS, MAX_PLAYERS } from './poker.js';
 import { loadDB, updateDB } from '../../helpers/manDataBase.js';
-import { discordUI } from './pokerUI.js';
+import { discordUI, formatResults } from './pokerUI.js';
 
 // =====================================================================================
 // POKER <-> DISCORD GLUE
@@ -181,7 +181,8 @@ export async function startPokerGame(channel, users, dealer = 0, ui = discordUI)
             dealer,
             announce, getAction, getDiscards, delta,
         });
-        await flush(); // showdown + who won
+        await flush();
+        await channel.send(formatResults(result)).catch(console.error);
         return result;
     } catch (err) {
         console.error(err);

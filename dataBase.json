@@ -3,8 +3,8 @@
     {
       "user_id": "429692050053660674",
       "dailyCheckin": false,
-      "coins": 9000,
-      "losses": 2,
+      "coins": 8980,
+      "losses": 4,
       "wins": 1
     },
     {
@@ -21,7 +21,7 @@
     },
     {
       "user_id": "205888003594256384",
-      "dailyCheckin": false,
+      "dailyCheckin": true,
       "coins": 1185,
       "wins": 1,
       "losses": 1
@@ -34,6 +34,6 @@
       "losses": 0
     }
   ],
-  "last_reset": "2026-12-16T08:00:00.000Z",
-  "last_online": "2026-12-17T02:47:32.758Z"
+  "last_reset": "2026-12-17T08:00:00.000Z",
+  "last_online": "2026-12-18T06:50:02.308Z"
 }
