@@ -35,6 +35,10 @@ const commands = [
             { name: "Win/Loss", value: "winrate" },
         ))
     .toJSON(),
+    new SlashCommandBuilder()
+    .setName("help")
+    .setDescription("See what how the bot works and how to play the games")
+    .toJSON()
 ];
 const rest = new REST({version:"10"}).setToken(process.env.TOKEN);
 (async () =>{
