@@ -1,4 +1,4 @@
-# Gracious Badger v2.0
+# Gracious Badger v2.1
 
 > Gracious Badger is a Discord bot for playing card games with your friends: five-card draw Poker in private rooms, and Blackjack.
 
@@ -9,10 +9,13 @@ Built for CSS 360 by the Gracious Badgers group.
 ## Features
 
 - **Badger Den lobby**: `/badger-den` opens a lobby where you create a private room or join a friend's room with a password.
-- **Private rooms**: each room is its own channel that only its players and the bot can see. Rooms close themselves after 30 minutes of inactivity.
+- **Private rooms**: each room is its own channel that only its players and the bot can see. Up to 8 players per room; the room panel shows who's in it and updates as people join. Rooms close themselves after 30 minutes of inactivity.
 - **Poker (five-card draw)**: 2 to 6 players, blinds, two betting rounds and a draw. You see your cards privately and play with buttons. If you're alone in a room, you play against the house bot.
-- **Blackjack**: run `/blackjack` (or type `join`) to sit at the table, then `start` to deal. Bet at least 10 coins and type `hit`, `stand` or `split`. Several players can share a table.
-- **Coins and daily check-ins**: post in the check-in channel to earn 10 coins at the next daily reset. Poker winnings and losses, plus wins/losses, are saved.
+- **Blackjack**: start it from a room with **Start Blackjack**. Everyone in the room plays against the dealer, betting and playing with buttons.
+- **Coins and daily check-ins**: post in the check-in channel to get paid at the next daily reset: 100 coins, or 300 if your balance is under 300. Coins, wins and losses from both games are saved.
+- **Stats and leaderboard**: `/stats` shows a player card; `/leaderboard` ranks players by coins or win rate.
+- **Coin transfers**: `/transfer` sends coins to another player once they accept.
+- **Help**: `/help` shows the rules for both games (only you see it).
 
 ## How to play Poker
 
@@ -25,16 +28,26 @@ Built for CSS 360 by the Gracious Badgers group.
 
 Everyone needs coins to play. New players start with 0, so check in first.
 
+Poker takes 2 to 6 players, so a room with 7 or 8 people can't start it.
+
+## How to play Blackjack
+
+1. In a room, the host clicks **Start Blackjack**. Everyone in the room is dealt in.
+2. Pick a bet: **Bet 10 / 25 / 50 / 100** or **Custom Bet** (minimum 10). No bet defaults to 10.
+3. On your turn, click **Hit**, **Stand** or **Split** (split costs a second bet). You have 30 seconds or you stand.
+4. The dealer draws to 17. Beat the dealer to win; a tie is a push; a natural 21 pays 3 to 2.
+5. When the round ends, the room panel comes back.
+
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `/badger-den` | Opens the Badger Den lobby (create or join a private room) |
-| `/blackjack` or `join` | Joins the blackjack table |
-| `start` | Deals a blackjack hand for everyone at the table |
-| `hit` / `stand` / `split` | Your move on your blackjack turn (typed in chat) |
 | `/stats` or `/stats user:@someone` | Shows a player card: coins, wins/losses, win rate and today's check-in |
 | `/leaderboard type:Coins` or `type:Win/Loss` | Top 10 players by coins, or by win rate (needs 5+ finished games), plus your own rank in the footer |
+| `/transfer user:@someone amount:N` | Offers coins to another player; they have 60 seconds to accept. Not allowed while you're in a game |
+| `/help` | Rules for both games, shown only to you |
+| `rig blackjack <scenario>` | Demo/testing: stacks the deck for the next blackjack round. `rig blackjack list` shows scenarios, `status` shows what's armed, `clear` turns it off |
 | `!checkusers` | Lists players in the database with their coins, W/L and check-in status (server-admin only) |
 
 ## Tech Stack
@@ -117,7 +130,7 @@ npm test       # unit tests (tests/*.spec.js)
 npx eslint .   # lint; CI fails on errors
 ```
 
-Run both before opening a pull request. CI runs `npm ci`, ESLint, the tests and the build.
+Run both before opening a pull request. CI runs `npm ci`, ESLint, the tests and the build. ESLint is currently set to `continue-on-error`, so lint errors show in the CI log but don't fail the run; tests and the build do.
 
 ## Troubleshooting
 
@@ -128,6 +141,7 @@ Run both before opening a pull request. CI runs `npm ci`, ESLint, the tests and 
 | `npm ls discord.js` says `invalid` | Same cause: run `npm ci` |
 | "Couldn't create the room: Missing Permissions" (error 50013) | The bot's role needs Manage Channels and Manage Roles |
 | "The application did not respond" | The bot isn't running, crashed (check the terminal), or the command has no handler yet (`/poker`) |
+| `join`, `start`, `hit` or `/blackjack` does nothing | Those were removed in v2.1. Start blackjack from a room and use the buttons |
 | "Poker hand cancelled: … needs coins to play" | Players need coins. Check in, or edit `dataBase.json` while the bot is stopped (it overwrites the file while running) |
 
 ## Project Structure
@@ -136,11 +150,12 @@ Run both before opening a pull request. CI runs `npm ci`, ESLint, the tests and 
 src/
   app.js                  creates the Discord client and loads events
   slashCommands.js        registers slash commands for GUILD_ID
-    events/                 one file per Discord event handler
+  events/                 one file per Discord event handler
     lobby.js              /badger-den lobby panel
     rooms.js              create / join / close rooms, start games
-    blackjack2.js         blackjack chat commands (join, start)
-    blackjackSlash.js     /blackjack (joins the table)
+    blackjack2.js         `rig blackjack` demo command
+    help.js               /help (rules, shown only to you)
+    transfer.js           /transfer (coin transfers with accept/decline)
     statsSlash.js         /stats (player card)
     leaderboardSlash.js   /leaderboard (coins and win/loss rankings)
     messageCreate.js      ! text commands (!checkusers, ...)
@@ -149,6 +164,8 @@ src/
   games/
     blackjack/
       blackjack2.js       blackjack rules, betting and payouts
+      blackjackUI.js      bet buttons, custom-bet popup, hit/stand/split buttons
+      rigging.js          stacked-deck scenarios for `rig blackjack`
     cards/                Card and Deck classes shared by card games
     player.js             Player class used by blackjack
     poker/
@@ -159,8 +176,9 @@ src/
     rooms/
       roomDataBase.js     in-memory room list and passwords
       gameRegistry.js     the games a room can start
-  helpers/                database, check-ins, daily reset, event loader
-tests/                    Mocha unit tests
+  helpers/                database (with a lock for transfers), check-ins, daily reset, event loader
+tests/                    Mocha unit tests (run against a temporary copy of the database)
+sbom/                     software bill of materials for each release (v1, v2, v2.1)
 dataBase.json             player coins, wins/losses, check-ins
 ```
 
@@ -180,4 +198,5 @@ dataBase.json             player coins, wins/losses, check-ins
 - [x] Coins and daily check-ins
 - [x] Blackjack
 - [x] Poker (five-card draw) in rooms, with a placeholder house bot
-- [ ] Start Blackjack from a room
+- [x] Start Blackjack from a room, with button controls
+- [x] `/stats`, `/leaderboard`, `/transfer` and `/help`
