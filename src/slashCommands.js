@@ -22,6 +22,19 @@ const commands = [
         .setDescription("The player to look up (defaults to you)")
         .setRequired(false))
     .toJSON(),
+    new SlashCommandBuilder()
+    .setName("leaderboard")
+    .setDescription("Show the top 10 players by coins or by win/loss ratio")
+    .addStringOption((option) =>
+        option
+        .setName("type")
+        .setDescription("Which leaderboard to show")
+        .setRequired(true)
+        .addChoices(
+            { name: "Coins", value: "coins" },
+            { name: "Win/Loss", value: "winrate" },
+        ))
+    .toJSON(),
 ];
 const rest = new REST({version:"10"}).setToken(process.env.TOKEN);
 (async () =>{
