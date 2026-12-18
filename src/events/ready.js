@@ -2,7 +2,7 @@ import { processCheckIns } from "../helpers/checkIns";
 import { runDueResets, scheduleDailyReset } from "../helpers/dailyReset";
 
 const event = {
-  name: "ready",
+  name: "clientReady",
   once: true,
   async execute(client) {
     console.log(`
