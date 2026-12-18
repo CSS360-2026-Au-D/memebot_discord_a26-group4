@@ -40,7 +40,41 @@ export function createUser(memberId) {
         losses: 0,
     };
 }
+// ---------- NEW: database lock ----------
+// Runs database work one job at a time so two read-modify-write cycles can't overlap.
+// Inside a locked job, call loadDB/updateDB directly. Never call another locked function.
+let dbLock = Promise.resolve();
+export function withDBLock(fn) {
+    const run = dbLock.then(fn);
+    dbLock = run.catch(() => {}); // a failed job must not block the next one
+    return run;
+}
 
+// ---------- NEW: coin transfer ----------
+// Moves `amount` coins from one user to another.
+// Returns { ok: true, fromBalance, toBalance } or { ok: false, reason, balance? }
+export function transferCoins(fromId, toId, amount) {
+    return withDBLock(async () => {
+        if (!Number.isInteger(amount) || amount <= 0) return { ok: false, reason: 'invalid_amount' };
+        if (fromId === toId) return { ok: false, reason: 'self' };
+
+        const database = await loadDB();
+        const sender = database.users.find(u => u.user_id === fromId);
+        const balance = sender?.coins ?? 0;
+        if (balance < amount) return { ok: false, reason: 'insufficient', balance };
+
+        let receiver = database.users.find(u => u.user_id === toId);
+        if (!receiver) {
+            receiver = createUser(toId);
+            database.users.push(receiver);
+        }
+
+        sender.coins -= amount;
+        receiver.coins = (receiver.coins ?? 0) + amount;
+        await updateDB(database);
+        return { ok: true, fromBalance: sender.coins, toBalance: receiver.coins };
+    });
+}
 // Records the result of one finished game for a user.
 // outcome is 'win' or 'loss'; anything else (e.g. 'push') leaves the record unchanged.
 // Users missing from the database are added, and older records without
